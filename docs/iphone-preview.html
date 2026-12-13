@@ -337,6 +337,11 @@
     </div>
 
     <div class="tb-controls">
+      <div class="seg" id="sourceSeg" aria-label="預覽來源">
+        <button type="button" class="active" data-src="local">🧪 本機模擬版</button>
+        <button type="button" data-src="prod">🌐 GitHub 線上版</button>
+      </div>
+
       <div class="seg" id="deviceSeg" aria-label="選擇 iPhone 機型">
         <button type="button" data-w="375" data-h="667" data-se="1">iPhone SE (375)</button>
         <button type="button" class="active" data-w="393" data-h="852" data-se="0">iPhone 15/16 Pro (393)</button>
@@ -375,7 +380,7 @@
         <iframe
           id="appFrame"
           class="app-viewport"
-          src="https://windslee1021.github.io/water-drop-card/"
+          src="./index.html"
           title="水滴集點卡 iPhone 模擬畫面"
           allow="clipboard-write"
         ></iframe>
@@ -395,8 +400,8 @@
       </div>
     </div>
 
-    <div class="footnote">
-      畫面內為即時互動的線上版 <strong>https://windslee1021.github.io/water-drop-card/</strong>，可直接點擊輸入、蓋章與切換分頁。
+    <div class="footnote" id="sourceFootnote">
+      目前顯示：<strong>本機最新模擬版（127.0.0.1:8765）</strong>，確認滿意後即可一鍵推送至 GitHub Pages。
     </div>
   </main>
 
@@ -413,6 +418,24 @@
     const screen = document.getElementById("screen");
     const safariBar = document.getElementById("safariBar");
     const frame = document.getElementById("appFrame");
+    const footnote = document.getElementById("sourceFootnote");
+    let currentSource = "local";
+
+    const getSourceUrl = () =>
+      currentSource === "local" ? "./index.html" : "https://windslee1021.github.io/water-drop-card/";
+
+    document.getElementById("sourceSeg").addEventListener("click", (e) => {
+      const btn = e.target.closest("button");
+      if (!btn) return;
+      document.querySelectorAll("#sourceSeg button").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      currentSource = btn.dataset.src;
+      frame.src = `${getSourceUrl()}?r=${Date.now()}`;
+      footnote.innerHTML =
+        currentSource === "local"
+          ? "目前顯示：<strong>本機最新模擬版（127.0.0.1:8765）</strong>，確認滿意後即可一鍵推送至 GitHub Pages。"
+          : "目前顯示：<strong>GitHub Pages 線上版（https://windslee1021.github.io/water-drop-card/）</strong>。";
+    });
 
     document.getElementById("deviceSeg").addEventListener("click", (e) => {
       const btn = e.target.closest("button");
@@ -433,7 +456,7 @@
     });
 
     document.getElementById("reloadFrameBtn").addEventListener("click", () => {
-      frame.src = `https://windslee1021.github.io/water-drop-card/?r=${Date.now()}`;
+      frame.src = `${getSourceUrl()}?r=${Date.now()}`;
     });
   </script>
 </body>

@@ -51,21 +51,52 @@ DEFAULT_WEEKLY_MODES = {
     "7": "weekday",  # 週日（平日／休假日）
 }
 
+DEFAULT_PHASE_CONFIG = {
+    "workday": {
+        "before_work": {
+            "enabled": True,
+            "start_time": "07:30",
+            "end_time": "09:00",
+            "interval_min": 45,
+            "amount_ml": 400,
+        },
+        "during_work": {
+            "enabled": True,
+            "start_time": "09:00",
+            "end_time": "18:00",
+            "interval_min": 90,
+            "amount_ml": 200,
+        },
+        "after_work": {
+            "enabled": True,
+            "start_time": "18:00",
+            "end_time": "22:00",
+            "amount_ml": 350,
+        },
+    },
+    "weekday": {
+        "continuous": True,
+        "start_time": "09:00",
+        "end_time": "22:00",
+        "amount_ml": 350,
+    },
+}
+
 ENCOURAGEMENT_QUOTES = [
-    "每一滴水，都是你溫柔照顧自己的證明。今日集滿 8 點的你超棒，繼續閃閃發亮吧！",
-    "喝水看似小事，能一天集滿 8 點卻是很了不起的自律，給認真生活的自己一個大大的掌聲！",
-    "今日 8 點完美達標！穩定補水的好習慣正在悄悄發揮魔力，願這份清爽陪你度過接下來的每一刻。",
-    "忙碌之中依然記得停下來喝滿 8 點水，這份從容與愛護自己的心真的很迷人！",
-    "又完成一張今日 8 點水滴集點卡啦！一天一天累積，你比想像中更有毅力。",
-    "今天的你也很認真照顧身體，集滿 8 點的每一分堅持，身體都會溫柔地回應你。",
-    "清澈的水滴帶來清晰的思緒，為今日集滿 8 點、持續前進的你喝采！",
+    "每一滴水，都是你溫柔照顧自己的證明。今日集滿全部點數的你超棒，繼續閃閃發亮吧！",
+    "喝水看似小事，能一天集滿全部水滴點數卻是很了不起的自律，給認真生活的自己一個大大的掌聲！",
+    "今日集點完美達標！穩定補水的好習慣正在悄悄發揮魔力，願這份清爽陪你度過接下來的每一刻。",
+    "忙碌之中依然記得喝滿今天的每一格水滴，這份從容與愛護自己的心真的很迷人！",
+    "又完成一整張今日水滴集點卡啦！一天一天累積，你比想像中更有毅力。",
+    "今天的你也很認真照顧身體，集滿點數的每一分堅持，身體都會溫柔地回應你。",
+    "清澈的水滴帶來清晰的思緒，為今日集滿點數、持續前進的你喝采！",
     "每一口溫潤的好水，都在為你的健康存摺默默加值，明天也繼續保持這份好節奏！",
     "今日水潤滿分！謝謝你沒有忽略身體的小提醒，今晚也請好好休息、溫柔對待自己喔。",
-    "點滴匯聚成海洋，今天集滿 8 點就是最棒的里程碑，期待明天繼續元氣滿滿！",
+    "點滴匯聚成海洋，今天集滿全部點數就是最棒的里程碑，期待明天繼續元氣滿滿！",
 ]
 
 MILESTONE_STEP = 8
-HIDDEN_MILESTONE_STEP = 40
+HIDDEN_STREAK_DAYS = 5
 HIDDEN_REWARD_TITLE = "解鎖隱藏獎勵 : 可向老公要求一個願望"
 HIDDEN_REWARD_NOTE = "請手下留情~揪咪 ❤️"
 
@@ -128,6 +159,174 @@ def round_ml(val: float) -> int:
     # 四捨五入至 10 ml，且最少 50 ml
     rounded = int(round(val / 10.0) * 10)
     return max(50, rounded)
+
+
+def generate_rest_day_continuous_slots(
+    daily_goal_ml: int,
+    rest_cfg: dict[str, Any],
+) -> list[dict[str, Any]]:
+    """
+    休息日（連續不分段）：依每日總喝水量、起迄時間（預設 09:00～22:00）與期望單次喝水量，
+    連續等距平均分配喝水時間，於 22:00 前舒服喝完。
+    """
+    daily_goal_ml = max(500, int(daily_goal_ml))
+    cfg = {**DEFAULT_PHASE_CONFIG["weekday"], **(rest_cfg or {})}
+    s_m = parse_hhmm(str(cfg.get("start_time", "09:00")))
+    e_m = min(23 * 60 + 45, parse_hhmm(str(cfg.get("end_time", "22:00"))))
+    cup_target = max(50, min(1000, int(cfg.get("amount_ml", 350))))
+    if e_m <= s_m:
+        e_m = min(23 * 60 + 45, s_m + 60)
+
+    win = e_m - s_m
+    count = max(2, min(14, int(round(daily_goal_ml / float(cup_target)))))
+    max_by_win = max(2, (win // 30) + 1)
+    count = min(count, max_by_win)
+
+    base_cup = round_ml(daily_goal_ml / count)
+    running = 0
+    slots: list[dict[str, Any]] = []
+    for idx in range(count):
+        t = int(round(s_m + (win * idx) / float(count - 1))) if count > 1 else s_m
+        t = min(e_m, int(round(t / 5.0) * 5))
+        if idx == count - 1:
+            rem = max(50, daily_goal_ml - running)
+            cup_ml = int(round(rem / 10.0) * 10) if rem >= 50 else 50
+        else:
+            cup_ml = base_cup
+            running += cup_ml
+        lbl = "起床第一杯水" if idx == 0 else ("22點前收官水" if idx == count - 1 and e_m <= 22 * 60 else f"休息日第 {idx + 1} 杯")
+        slots.append(
+            {
+                "sort_order": idx,
+                "time_str": format_hhmm(t),
+                "base_ml": cup_ml,
+                "label": lbl,
+                "phase": "continuous",
+                "cannot_drink": 0,
+            }
+        )
+    return slots
+
+
+def generate_three_phase_slots(
+    daily_goal_ml: int,
+    phase_cfg: dict[str, Any],
+    mode: str = "workday",
+) -> list[dict[str, Any]]:
+    """
+    - 上班日（workday）：依三大飲水時段（上班前 / 上班中 / 下班後）產生排程，22:00 前平均喝完
+    - 休息日（weekday）：連續不分段平均分配至 22:00 前喝完
+    """
+    if mode == "weekday":
+        return generate_rest_day_continuous_slots(daily_goal_ml, phase_cfg)
+    daily_goal_ml = max(500, int(daily_goal_ml))
+    defaults = DEFAULT_PHASE_CONFIG["workday"]
+    bw = {**defaults["before_work"], **(phase_cfg.get("before_work") or {})}
+    dw = {**defaults["during_work"], **(phase_cfg.get("during_work") or {})}
+    aw = {**defaults["after_work"], **(phase_cfg.get("after_work") or {})}
+
+    slots: list[dict[str, Any]] = []
+    used_ml = 0
+
+    # 1. 上班前
+    if bw.get("enabled", True):
+        s_m = parse_hhmm(str(bw["start_time"]))
+        e_m = parse_hhmm(str(bw["end_time"]))
+        iv = max(15, min(240, int(bw.get("interval_min", 45))))
+        ml = max(50, min(1000, int(bw.get("amount_ml", 400))))
+        if e_m > s_m:
+            t = s_m
+            idx_p = 0
+            labels = ["起床暖胃水", "出門前補水", "上班前活力水"]
+            while t < e_m and idx_p < 6:
+                slots.append(
+                    {
+                        "time_str": format_hhmm(t),
+                        "base_ml": ml,
+                        "label": labels[idx_p] if idx_p < len(labels) else f"上班前第 {idx_p + 1} 杯",
+                        "phase": "before_work",
+                        "cannot_drink": 0,
+                    }
+                )
+                used_ml += ml
+                t += iv
+                idx_p += 1
+
+    # 2. 上班中（怕頻尿，少喝分次補水）
+    if dw.get("enabled", True):
+        s_m = parse_hhmm(str(dw["start_time"]))
+        e_m = parse_hhmm(str(dw["end_time"]))
+        iv = max(20, min(240, int(dw.get("interval_min", 90))))
+        ml = max(50, min(1000, int(dw.get("amount_ml", 200))))
+        if e_m > s_m:
+            # 避免與上班前最後一杯時間完全重疊
+            last_t = parse_hhmm(slots[-1]["time_str"]) if slots else -999
+            t = s_m if s_m > last_t else min(e_m - 1, last_t + 20)
+            idx_p = 0
+            labels = ["上午輕補水", "專注小口水", "午間輕補水", "午後提神水", "下午茶小口水", "收尾補水"]
+            while t < e_m and idx_p < 10:
+                slots.append(
+                    {
+                        "time_str": format_hhmm(t),
+                        "base_ml": ml,
+                        "label": labels[idx_p] if idx_p < len(labels) else f"上班中小口水 #{idx_p + 1}",
+                        "phase": "during_work",
+                        "cannot_drink": 0,
+                    }
+                )
+                used_ml += ml
+                t += iv
+                idx_p += 1
+
+    # 3. 下班後（晚上 22:00 前自動平均剩餘時間與剩餘應喝水量！）
+    if aw.get("enabled", True):
+        s_m = parse_hhmm(str(aw["start_time"]))
+        e_m = min(23 * 60 + 45, parse_hhmm(str(aw.get("end_time", "22:00"))))
+        target_cup_ml = max(50, min(1000, int(aw.get("amount_ml", 350))))
+        remaining_ml = max(0, daily_goal_ml - used_ml)
+
+        if e_m > s_m and remaining_ml > 0:
+            count = max(1, min(8, int(round(remaining_ml / float(target_cup_ml)))))
+            window = e_m - s_m
+            # 確保相鄰間隔至少 25 分鐘（避免過於密集）
+            max_by_window = max(1, (window // 25) + 1)
+            count = min(count, max_by_window)
+
+            base_cup = round_ml(remaining_ml / count)
+            running = 0
+            labels = ["下班放鬆水", "晚餐後補水", "晚間舒緩補水", "22點前收官水"]
+            for idx_p in range(count):
+                if count == 1:
+                    t = min(e_m, s_m + min(60, window // 2))
+                else:
+                    t = int(round(s_m + (window * idx_p) / float(count - 1)))
+                # 四捨五入時間至 5 分鐘刻度（尾杯精準不超過截止時間 e_m）
+                t = min(e_m, int(round(t / 5.0) * 5))
+                if idx_p == count - 1:
+                    cup_ml = max(50, remaining_ml - running)
+                    cup_ml = int(round(cup_ml / 10.0) * 10) if cup_ml >= 50 else 50
+                else:
+                    cup_ml = base_cup
+                    running += cup_ml
+                lbl = (
+                    "22點前收官水"
+                    if (idx_p == count - 1 and e_m <= 22 * 60)
+                    else (labels[idx_p] if idx_p < len(labels) else f"下班後第 {idx_p + 1} 杯")
+                )
+                slots.append(
+                    {
+                        "time_str": format_hhmm(t),
+                        "base_ml": cup_ml,
+                        "label": lbl,
+                        "phase": "after_work",
+                        "cannot_drink": 0,
+                    }
+                )
+
+    slots.sort(key=lambda x: x["time_str"])
+    for i, s in enumerate(slots):
+        s["sort_order"] = i
+    return slots
 
 
 def generate_slots_list(
@@ -224,6 +423,7 @@ def init_db() -> None:
                 ntfy_server TEXT NOT NULL DEFAULT 'https://ntfy.sh',
                 ntfy_topic TEXT NOT NULL DEFAULT '',
                 ntfy_token TEXT NOT NULL DEFAULT '',
+                phase_config_json TEXT NOT NULL DEFAULT '',
                 updated_at TEXT NOT NULL
             );
 
@@ -234,6 +434,7 @@ def init_db() -> None:
                 time_str TEXT NOT NULL,
                 base_ml INTEGER NOT NULL,
                 label TEXT NOT NULL DEFAULT '',
+                phase TEXT NOT NULL DEFAULT 'during_work',
                 cannot_drink INTEGER NOT NULL DEFAULT 0
             );
 
@@ -281,42 +482,102 @@ def init_db() -> None:
             """
         )
 
-        # 舊版資料庫自動補齊 ntfy 欄位（不影響既有私人資料）
+        # 舊版資料庫自動補齊 ntfy 與三大時段欄位（不影響既有私人資料）
         existing_cols = {r["name"] for r in conn.execute("PRAGMA table_info(user_settings)").fetchall()}
         migrations = [
             ("ntfy_enabled", "INTEGER NOT NULL DEFAULT 0"),
             ("ntfy_server", "TEXT NOT NULL DEFAULT 'https://ntfy.sh'"),
             ("ntfy_topic", "TEXT NOT NULL DEFAULT ''"),
             ("ntfy_token", "TEXT NOT NULL DEFAULT ''"),
+            ("phase_config_json", "TEXT NOT NULL DEFAULT ''"),
         ]
+        need_phase_upgrade = "phase_config_json" not in existing_cols
         for col, col_def in migrations:
             if col not in existing_cols:
                 conn.execute(f"ALTER TABLE user_settings ADD COLUMN {col} {col_def}")
 
+        slot_cols = {r["name"] for r in conn.execute("PRAGMA table_info(schedule_slots)").fetchall()}
+        if "phase" not in slot_cols:
+            conn.execute("ALTER TABLE schedule_slots ADD COLUMN phase TEXT NOT NULL DEFAULT 'during_work'")
+            need_phase_upgrade = True
+
         # 建立預設設定列
-        row = conn.execute("SELECT id FROM user_settings WHERE id = 1").fetchone()
+        row = conn.execute("SELECT id, daily_goal_ml, phase_config_json FROM user_settings WHERE id = 1").fetchone()
         if row is None:
+            phase_json = json.dumps(DEFAULT_PHASE_CONFIG, ensure_ascii=False)
             conn.execute(
                 """
                 INSERT INTO user_settings (
                     id, onboarded, weight_kg, daily_goal_ml, use_weight_formula,
                     sound_enabled, workday_start_time, workday_interval_min, workday_slot_count,
                     weekday_start_time, weekday_interval_min, weekday_slot_count,
-                    weekly_modes_json, updated_at
-                ) VALUES (1, 0, 60.0, 3000, 1, 1, '08:30', 60, 8, '09:30', 60, 8, ?, ?)
+                    weekly_modes_json, phase_config_json, updated_at
+                ) VALUES (1, 0, 60.0, 3000, 1, 1, '07:30', 60, 11, '08:30', 60, 10, ?, ?, ?)
                 """,
-                (json.dumps(DEFAULT_WEEKLY_MODES, ensure_ascii=False), iso_now()),
+                (json.dumps(DEFAULT_WEEKLY_MODES, ensure_ascii=False), phase_json, iso_now()),
             )
-            # 建立預設上班日與平日排程
-            for mode, start_t in (("workday", "08:30"), ("weekday", "09:30")):
-                default_slots = generate_slots_list(start_t, 60, 8, 3000, mode)
+            # 建立預設三大時段排程（上班前 / 上班中少喝防頻尿 / 下班後 22:00 前平均喝完）
+            for mode in ("workday", "weekday"):
+                default_slots = generate_three_phase_slots(3000, DEFAULT_PHASE_CONFIG[mode], mode)
                 for s in default_slots:
                     conn.execute(
                         """
-                        INSERT INTO schedule_slots (mode, sort_order, time_str, base_ml, label, cannot_drink)
-                        VALUES (?, ?, ?, ?, ?, ?)
+                        INSERT INTO schedule_slots (mode, sort_order, time_str, base_ml, label, phase, cannot_drink)
+                        VALUES (?, ?, ?, ?, ?, ?, ?)
                         """,
-                        (mode, s["sort_order"], s["time_str"], s["base_ml"], s["label"], s["cannot_drink"]),
+                        (mode, s["sort_order"], s["time_str"], s["base_ml"], s["label"], s["phase"], s["cannot_drink"]),
+                    )
+        elif need_phase_upgrade or not (row["phase_config_json"] or "").strip():
+            # 既有用戶無痛升級至三大飲水時段模式（完整保留密碼、體重與歷史紀錄）
+            goal_ml = int(row["daily_goal_ml"] or 3000)
+            phase_json = json.dumps(DEFAULT_PHASE_CONFIG, ensure_ascii=False)
+            conn.execute(
+                "UPDATE user_settings SET phase_config_json = ?, updated_at = ? WHERE id = 1",
+                (phase_json, iso_now()),
+            )
+            for mode in ("workday", "weekday"):
+                conn.execute("DELETE FROM schedule_slots WHERE mode = ?", (mode,))
+                upgraded_slots = generate_three_phase_slots(goal_ml, DEFAULT_PHASE_CONFIG[mode], mode)
+                for s in upgraded_slots:
+                    conn.execute(
+                        """
+                        INSERT INTO schedule_slots (mode, sort_order, time_str, base_ml, label, phase, cannot_drink)
+                        VALUES (?, ?, ?, ?, ?, ?, ?)
+                        """,
+                        (mode, s["sort_order"], s["time_str"], s["base_ml"], s["label"], s["phase"], s["cannot_drink"]),
+                    )
+                if upgraded_slots:
+                    conn.execute(
+                        f"UPDATE user_settings SET {mode}_start_time = ?, {mode}_slot_count = ? WHERE id = 1",
+                        (upgraded_slots[0]["time_str"], len(upgraded_slots)),
+                    )
+        else:
+            # 若休息日（weekday）仍是舊版三段設定，自動平滑升級為連續不分段
+            try:
+                cur_pc = json.loads(row["phase_config_json"])
+            except Exception:
+                cur_pc = {}
+            if not (cur_pc.get("weekday") or {}).get("continuous"):
+                goal_ml = int(row["daily_goal_ml"] or 3000)
+                cur_pc["weekday"] = dict(DEFAULT_PHASE_CONFIG["weekday"])
+                conn.execute(
+                    "UPDATE user_settings SET phase_config_json = ?, updated_at = ? WHERE id = 1",
+                    (json.dumps(cur_pc, ensure_ascii=False), iso_now()),
+                )
+                conn.execute("DELETE FROM schedule_slots WHERE mode = 'weekday'")
+                rest_slots = generate_rest_day_continuous_slots(goal_ml, cur_pc["weekday"])
+                for s in rest_slots:
+                    conn.execute(
+                        """
+                        INSERT INTO schedule_slots (mode, sort_order, time_str, base_ml, label, phase, cannot_drink)
+                        VALUES (?, ?, ?, ?, ?, ?, ?)
+                        """,
+                        ("weekday", s["sort_order"], s["time_str"], s["base_ml"], s["label"], s["phase"], s["cannot_drink"]),
+                    )
+                if rest_slots:
+                    conn.execute(
+                        "UPDATE user_settings SET weekday_start_time = ?, weekday_slot_count = ? WHERE id = 1",
+                        (rest_slots[0]["time_str"], len(rest_slots)),
                     )
         conn.commit()
     finally:
@@ -327,6 +588,10 @@ def get_settings_dict(conn: sqlite3.Connection) -> dict[str, Any]:
     row = conn.execute("SELECT * FROM user_settings WHERE id = 1").fetchone()
     auth = conn.execute("SELECT display_name, created_at FROM app_auth WHERE id = 1").fetchone()
     weekly_modes = json.loads(row["weekly_modes_json"])
+    try:
+        phase_config = json.loads(row["phase_config_json"]) if row["phase_config_json"] else DEFAULT_PHASE_CONFIG
+    except Exception:
+        phase_config = DEFAULT_PHASE_CONFIG
     return {
         "onboarded": bool(row["onboarded"]),
         "display_name": auth["display_name"] if auth else "我的私人水滴",
@@ -341,6 +606,7 @@ def get_settings_dict(conn: sqlite3.Connection) -> dict[str, Any]:
         "weekday_interval_min": int(row["weekday_interval_min"]),
         "weekday_slot_count": int(row["weekday_slot_count"]),
         "weekly_modes": weekly_modes,
+        "phase_config": phase_config,
         "ntfy_enabled": bool(row["ntfy_enabled"]),
         "ntfy_server": row["ntfy_server"] or "https://ntfy.sh",
         "ntfy_topic": row["ntfy_topic"] or "",
@@ -362,6 +628,7 @@ def get_slots_for_mode(conn: sqlite3.Connection, mode: str) -> list[dict[str, An
             "time_str": r["time_str"],
             "base_ml": int(r["base_ml"]),
             "label": r["label"],
+            "phase": r["phase"] if "phase" in r.keys() and r["phase"] else "during_work",
             "cannot_drink": bool(r["cannot_drink"]),
         }
         for r in rows
@@ -445,56 +712,61 @@ def get_day_mode(conn: sqlite3.Connection, date_str: str, settings: dict[str, An
     return active_mode, mode_override, deferred_ids
 
 
+def get_daily_target_points(conn: sqlite3.Connection, date_str: str) -> int:
+    """計算指定日期的集點卡總應集點數（每天集滿點數即領鼓勵）。"""
+    settings = get_settings_dict(conn)
+    active_mode, _, deferred_ids = get_day_mode(conn, date_str, settings)
+    if active_mode not in ("workday", "weekday"):
+        active_mode = "weekday"
+    raw_slots = get_slots_for_mode(conn, active_mode)
+    computed = compute_effective_schedule(raw_slots, deferred_ids)
+    pts = sum(int(s["multiplier"]) for s in computed if not s["is_blocked"])
+    return max(1, pts) if computed else MILESTONE_STEP
+
+
 def check_and_unlock_milestones(conn: sqlite3.Connection, date_str: str | None = None) -> dict[str, Any] | None:
-    """每日集點卡：檢查指定日期的當日集點數是否集滿 8 點（8、16...），解鎖並保存該日鼓勵的話。"""
+    """每日集點卡：當指定日期的當日點數集滿「今日全部應集點數」時，解鎖並保存該日鼓勵的話。"""
     target_date = date_str or today_str()
+    target_pts = get_daily_target_points(conn, target_date)
     row = conn.execute(
         "SELECT COALESCE(SUM(points), 0) AS day_points FROM hydration_logs WHERE date_str = ?",
         (target_date,),
     ).fetchone()
     day_points = int(row["day_points"])
-    completed_today = day_points // MILESTONE_STEP
-    if completed_today <= 0:
+    if day_points < target_pts:
         return None
 
-    existing_rows = conn.execute(
-        "SELECT card_number FROM daily_encouragement_rewards WHERE date_str = ?",
+    existing = conn.execute(
+        "SELECT id FROM daily_encouragement_rewards WHERE date_str = ? AND card_number = 1",
         (target_date,),
-    ).fetchall()
-    existing_set = {int(r["card_number"]) for r in existing_rows}
+    ).fetchone()
+    if existing:
+        return None
 
     total_unlocked = int(conn.execute("SELECT COUNT(*) FROM daily_encouragement_rewards").fetchone()[0])
-    newly_unlocked: dict[str, Any] | None = None
-
-    for card_no in range(1, completed_today + 1):
-        if card_no not in existing_set:
-            msg = ENCOURAGEMENT_QUOTES[total_unlocked % len(ENCOURAGEMENT_QUOTES)]
-            total_unlocked += 1
-            tp = card_no * MILESTONE_STEP
-            ts = iso_now()
-            conn.execute(
-                """
-                INSERT INTO daily_encouragement_rewards (date_str, card_number, target_points, message, unlocked_at)
-                VALUES (?, ?, ?, ?, ?)
-                """,
-                (target_date, card_no, tp, msg, ts),
-            )
-            newly_unlocked = {
-                "date_str": target_date,
-                "card_number": card_no,
-                "target_points": tp,
-                "message": msg,
-                "unlocked_at": ts,
-            }
-    if newly_unlocked is not None:
-        conn.commit()
-    return newly_unlocked
+    msg = ENCOURAGEMENT_QUOTES[total_unlocked % len(ENCOURAGEMENT_QUOTES)]
+    ts = iso_now()
+    conn.execute(
+        """
+        INSERT INTO daily_encouragement_rewards (date_str, card_number, target_points, message, unlocked_at)
+        VALUES (?, 1, ?, ?, ?)
+        """,
+        (target_date, target_pts, msg, ts),
+    )
+    conn.commit()
+    return {
+        "date_str": target_date,
+        "card_number": 1,
+        "target_points": target_pts,
+        "message": msg,
+        "unlocked_at": ts,
+    }
 
 
-def get_milestone_status(conn: sqlite3.Connection, date_str: str, today_points: int) -> dict[str, Any]:
-    completed_today = today_points // MILESTONE_STEP
-    in_cycle = today_points % MILESTONE_STEP
-    remaining = MILESTONE_STEP - in_cycle
+def get_milestone_status(conn: sqlite3.Connection, date_str: str, today_points: int, target_points: int) -> dict[str, Any]:
+    step = max(1, int(target_points))
+    completed_today = 1 if today_points >= step else 0
+    remaining = max(0, step - today_points)
 
     today_rows = conn.execute(
         """
@@ -517,11 +789,11 @@ def get_milestone_status(conn: sqlite3.Connection, date_str: str, today_points: 
     all_rewards = [dict(r) for r in all_rows]
 
     return {
-        "step": MILESTONE_STEP,
+        "step": step,
         "date_str": date_str,
         "today_points": today_points,
         "completed_today": completed_today,
-        "current_in_cycle": in_cycle,
+        "current_in_cycle": min(step, today_points),
         "remaining_to_next": remaining,
         "today_reward": today_rewards[0] if today_rewards else None,
         "total_unlocked_count": len(all_rewards),
@@ -529,47 +801,84 @@ def get_milestone_status(conn: sqlite3.Connection, date_str: str, today_points: 
     }
 
 
-def check_and_unlock_hidden_rewards(conn: sqlite3.Connection) -> dict[str, Any] | None:
-    """隱藏獎勵：累計總點數每集滿 40 點（40、80、120...）悄悄解鎖，達標前絕不預先顯示。"""
-    row = conn.execute("SELECT COALESCE(SUM(points), 0) AS total_points FROM hydration_logs").fetchone()
-    total_points = int(row["total_points"])
-    completed_tiers = total_points // HIDDEN_MILESTONE_STEP
-    if completed_tiers <= 0:
+def compute_achieved_streak(conn: sqlite3.Connection, ref_date_str: str | None = None) -> int:
+    """計算截至指定日期（預設今日）的連續達標天數（當日喝水量達目標，或集滿當日全部點數皆算達標）。"""
+    settings = get_settings_dict(conn)
+    goal_ml = int(settings["daily_goal_ml"])
+    daily_totals = conn.execute(
+        "SELECT date_str, SUM(amount_ml) AS ml FROM hydration_logs GROUP BY date_str"
+    ).fetchall()
+    achieved_dates = {r["date_str"] for r in daily_totals if goal_ml > 0 and int(r["ml"]) >= goal_ml}
+    reward_dates = {
+        r["date_str"] for r in conn.execute("SELECT DISTINCT date_str FROM daily_encouragement_rewards").fetchall()
+    }
+    achieved_dates |= reward_dates
+
+    cursor_dt = datetime.strptime(ref_date_str, "%Y-%m-%d").date() if ref_date_str else now_local().date()
+    if cursor_dt.strftime("%Y-%m-%d") not in achieved_dates:
+        cursor_dt -= timedelta(days=1)
+    streak = 0
+    while cursor_dt.strftime("%Y-%m-%d") in achieved_dates:
+        streak += 1
+        cursor_dt -= timedelta(days=1)
+    return streak
+
+
+def check_and_unlock_hidden_rewards(conn: sqlite3.Connection, date_str: str | None = None) -> dict[str, Any] | None:
+    """隱藏獎勵：連續達成 5 天（5、10、15...）悄悄解鎖，達標前絕不預先顯示。"""
+    target_date = date_str or today_str()
+    streak = compute_achieved_streak(conn, target_date)
+    if streak < HIDDEN_STREAK_DAYS or (streak % HIDDEN_STREAK_DAYS) != 0:
         return None
 
-    existing = {
-        int(r["milestone_points"])
-        for r in conn.execute("SELECT milestone_points FROM hidden_rewards").fetchall()
+    # 避免同一天重複觸發
+    already_today = conn.execute(
+        "SELECT id FROM hidden_rewards WHERE substr(unlocked_at, 1, 10) = ?",
+        (target_date,),
+    ).fetchone()
+    if already_today:
+        return None
+
+    # 使用唯一鍵（避免跨週期重複達 5 天時受限於 UNIQUE(milestone_points)）
+    tier = int(conn.execute("SELECT COUNT(*) FROM hidden_rewards").fetchone()[0]) + 1
+    unique_key = tier * 1000 + streak
+    ts = f"{target_date}T{now_local().strftime('%H:%M:%S')}"
+    conn.execute(
+        """
+        INSERT INTO hidden_rewards (milestone_points, title, note, unlocked_at)
+        VALUES (?, ?, ?, ?)
+        """,
+        (unique_key, HIDDEN_REWARD_TITLE, HIDDEN_REWARD_NOTE, ts),
+    )
+    conn.commit()
+    return {
+        "streak_days": streak,
+        "milestone_points": streak,
+        "tier": tier,
+        "title": HIDDEN_REWARD_TITLE,
+        "note": HIDDEN_REWARD_NOTE,
+        "unlocked_at": ts,
     }
-    newly_unlocked: dict[str, Any] | None = None
-    for tier in range(1, completed_tiers + 1):
-        mp = tier * HIDDEN_MILESTONE_STEP
-        if mp not in existing:
-            ts = iso_now()
-            conn.execute(
-                """
-                INSERT INTO hidden_rewards (milestone_points, title, note, unlocked_at)
-                VALUES (?, ?, ?, ?)
-                """,
-                (mp, HIDDEN_REWARD_TITLE, HIDDEN_REWARD_NOTE, ts),
-            )
-            newly_unlocked = {
-                "milestone_points": mp,
-                "tier": tier,
-                "title": HIDDEN_REWARD_TITLE,
-                "note": HIDDEN_REWARD_NOTE,
-                "unlocked_at": ts,
-            }
-    if newly_unlocked is not None:
-        conn.commit()
-    return newly_unlocked
 
 
 def get_unlocked_hidden_rewards(conn: sqlite3.Connection) -> list[dict[str, Any]]:
     rows = conn.execute(
-        "SELECT milestone_points, title, note, unlocked_at FROM hidden_rewards ORDER BY milestone_points DESC"
+        "SELECT id, milestone_points, title, note, unlocked_at FROM hidden_rewards ORDER BY id DESC"
     ).fetchall()
-    return [dict(r) for r in rows]
+    out = []
+    for r in rows:
+        mp = int(r["milestone_points"])
+        days = mp % 1000 if mp >= 1000 else mp
+        out.append(
+            {
+                "streak_days": days,
+                "milestone_points": days,
+                "title": r["title"],
+                "note": r["note"],
+                "unlocked_at": r["unlocked_at"],
+            }
+        )
+    return out
 
 
 def build_day_payload(conn: sqlite3.Connection, date_str: str) -> dict[str, Any]:
@@ -606,22 +915,12 @@ def build_day_payload(conn: sqlite3.Connection, date_str: str) -> dict[str, Any]
         "SELECT COALESCE(SUM(amount_ml), 0) AS total_ml, COALESCE(SUM(points), 0) AS total_points, COUNT(*) AS total_count FROM hydration_logs"
     ).fetchone()
 
-    # 計算連續達標天數
-    daily_totals = conn.execute(
-        "SELECT date_str, SUM(amount_ml) AS ml FROM hydration_logs GROUP BY date_str ORDER BY date_str DESC"
-    ).fetchall()
-    day_ml_map = {r["date_str"]: int(r["ml"]) for r in daily_totals}
-    streak = 0
-    cursor_dt = now_local().date()
-    # 若今天尚未達標，從昨天開始算連續天數；若今天已達標則含今天
-    if day_ml_map.get(cursor_dt.strftime("%Y-%m-%d"), 0) < goal_ml:
-        cursor_dt -= timedelta(days=1)
-    while day_ml_map.get(cursor_dt.strftime("%Y-%m-%d"), 0) >= goal_ml and goal_ml > 0:
-        streak += 1
-        cursor_dt -= timedelta(days=1)
+    # 計算連續達標天數（達目標水量或集滿當日點數皆計入）
+    streak = compute_achieved_streak(conn, today_str())
 
+    daily_target_pts = max(1, sum(int(s["multiplier"]) for s in computed_slots if not s["is_blocked"])) if computed_slots else MILESTONE_STEP
     total_pts = int(totals["total_points"])
-    milestone = get_milestone_status(conn, date_str, today_points)
+    milestone = get_milestone_status(conn, date_str, today_points, daily_target_pts)
     unlocked_hidden = get_unlocked_hidden_rewards(conn)
 
     return {
@@ -1022,7 +1321,8 @@ class WaterDropHandler(BaseHTTPRequestHandler):
             if path == "/api/preview/hidden-reward":
                 self._send_json(
                     {
-                        "milestone_points": HIDDEN_MILESTONE_STEP,
+                        "streak_days": HIDDEN_STREAK_DAYS,
+                        "milestone_points": HIDDEN_STREAK_DAYS,
                         "tier": 1,
                         "title": HIDDEN_REWARD_TITLE,
                         "note": HIDDEN_REWARD_NOTE,
@@ -1205,6 +1505,20 @@ class WaterDropHandler(BaseHTTPRequestHandler):
                 parse_hhmm(workday_start)
                 parse_hhmm(weekday_start)
 
+                phase_config_in = body.get("phase_config")
+                merged_phase_cfg = {
+                    "workday": {
+                        "before_work": {**DEFAULT_PHASE_CONFIG["workday"]["before_work"], **((phase_config_in or {}).get("workday", {}).get("before_work") or {})},
+                        "during_work": {**DEFAULT_PHASE_CONFIG["workday"]["during_work"], **((phase_config_in or {}).get("workday", {}).get("during_work") or {})},
+                        "after_work": {**DEFAULT_PHASE_CONFIG["workday"]["after_work"], **((phase_config_in or {}).get("workday", {}).get("after_work") or {})},
+                    },
+                    "weekday": {
+                        **DEFAULT_PHASE_CONFIG["weekday"],
+                        **((phase_config_in or {}).get("weekday") or {}),
+                        "continuous": True,
+                    },
+                }
+
                 conn.execute(
                     """
                     UPDATE user_settings
@@ -1212,13 +1526,8 @@ class WaterDropHandler(BaseHTTPRequestHandler):
                         weight_kg = ?,
                         daily_goal_ml = ?,
                         use_weight_formula = ?,
-                        workday_start_time = ?,
-                        workday_interval_min = ?,
-                        workday_slot_count = ?,
-                        weekday_start_time = ?,
-                        weekday_interval_min = ?,
-                        weekday_slot_count = ?,
                         weekly_modes_json = ?,
+                        phase_config_json = ?,
                         updated_at = ?
                     WHERE id = 1
                     """,
@@ -1226,30 +1535,27 @@ class WaterDropHandler(BaseHTTPRequestHandler):
                         weight_kg,
                         daily_goal_ml,
                         1 if use_formula else 0,
-                        workday_start,
-                        workday_interval,
-                        workday_count,
-                        weekday_start,
-                        weekday_interval,
-                        weekday_count,
                         json.dumps(weekly_modes, ensure_ascii=False),
+                        json.dumps(merged_phase_cfg, ensure_ascii=False),
                         iso_now(),
                     ),
                 )
-                # 依設定重新產生上班日與平日排程
-                for mode, st, iv, cnt in (
-                    ("workday", workday_start, workday_interval, workday_count),
-                    ("weekday", weekday_start, weekday_interval, weekday_count),
-                ):
+                # 依三大時段設定重新產生上班日與平日排程
+                for mode in ("workday", "weekday"):
                     conn.execute("DELETE FROM schedule_slots WHERE mode = ?", (mode,))
-                    new_slots = generate_slots_list(st, iv, cnt, daily_goal_ml, mode)
+                    new_slots = generate_three_phase_slots(daily_goal_ml, merged_phase_cfg[mode], mode)
                     for s in new_slots:
                         conn.execute(
                             """
-                            INSERT INTO schedule_slots (mode, sort_order, time_str, base_ml, label, cannot_drink)
-                            VALUES (?, ?, ?, ?, ?, ?)
+                            INSERT INTO schedule_slots (mode, sort_order, time_str, base_ml, label, phase, cannot_drink)
+                            VALUES (?, ?, ?, ?, ?, ?, ?)
                             """,
-                            (mode, s["sort_order"], s["time_str"], s["base_ml"], s["label"], s["cannot_drink"]),
+                            (mode, s["sort_order"], s["time_str"], s["base_ml"], s["label"], s["phase"], s["cannot_drink"]),
+                        )
+                    if new_slots:
+                        conn.execute(
+                            f"UPDATE user_settings SET {mode}_start_time = ?, {mode}_slot_count = ? WHERE id = 1",
+                            (new_slots[0]["time_str"], len(new_slots)),
                         )
                 conn.commit()
                 self._send_json({"ok": True, "settings": get_settings_dict(conn)})
@@ -1305,7 +1611,7 @@ class WaterDropHandler(BaseHTTPRequestHandler):
                 )
                 conn.commit()
                 unlocked_reward = check_and_unlock_milestones(conn, date_s)
-                unlocked_hidden = check_and_unlock_hidden_rewards(conn)
+                unlocked_hidden = check_and_unlock_hidden_rewards(conn, date_s)
                 self._send_json(
                     {
                         "ok": True,
@@ -1400,7 +1706,7 @@ class WaterDropHandler(BaseHTTPRequestHandler):
                 )
                 conn.commit()
                 unlocked_reward = check_and_unlock_milestones(conn, date_s) if date_s == today_str() else None
-                unlocked_hidden = check_and_unlock_hidden_rewards(conn)
+                unlocked_hidden = check_and_unlock_hidden_rewards(conn, date_s) if date_s == today_str() else None
                 self._send_json(
                     {
                         "ok": True,
@@ -1409,6 +1715,65 @@ class WaterDropHandler(BaseHTTPRequestHandler):
                         "unlocked_hidden_reward": unlocked_hidden,
                         "today": build_day_payload(conn, today_str()),
                         "history": build_history_payload(conn, days=14),
+                    }
+                )
+                return
+
+            if path == "/api/schedules/apply-phases":
+                mode = str(body.get("mode", "workday"))
+                if mode not in ("workday", "weekday"):
+                    self._send_json({"error": "模式必須為 workday 或 weekday。"}, status=400)
+                    return
+                settings = get_settings_dict(conn)
+                full_phase = dict(settings.get("phase_config") or DEFAULT_PHASE_CONFIG)
+                mode_cfg_in = body.get("phase_config") or {}
+                defaults = DEFAULT_PHASE_CONFIG[mode]
+                if mode == "weekday":
+                    merged_mode = {**defaults, **mode_cfg_in, "continuous": True}
+                else:
+                    merged_mode = {
+                        "before_work": {**defaults["before_work"], **(mode_cfg_in.get("before_work") or {})},
+                        "during_work": {**defaults["during_work"], **(mode_cfg_in.get("during_work") or {})},
+                        "after_work": {**defaults["after_work"], **(mode_cfg_in.get("after_work") or {})},
+                    }
+                full_phase[mode] = merged_mode
+
+                old_blocked_times = {s["time_str"] for s in get_slots_for_mode(conn, mode) if s["cannot_drink"]}
+                new_slots = generate_three_phase_slots(int(settings["daily_goal_ml"]), merged_mode, mode)
+                if not new_slots:
+                    self._send_json({"error": "請至少開啟一個飲水時段並確認結束時間晚於開始時間。"}, status=400)
+                    return
+
+                conn.execute("DELETE FROM schedule_slots WHERE mode = ?", (mode,))
+                for s in new_slots:
+                    cannot = 1 if (mode == "workday" and s["time_str"] in old_blocked_times) else 0
+                    conn.execute(
+                        """
+                        INSERT INTO schedule_slots (mode, sort_order, time_str, base_ml, label, phase, cannot_drink)
+                        VALUES (?, ?, ?, ?, ?, ?, ?)
+                        """,
+                        (mode, s["sort_order"], s["time_str"], s["base_ml"], s["label"], s["phase"], cannot),
+                    )
+                conn.execute(
+                    f"""
+                    UPDATE user_settings
+                    SET phase_config_json = ?, {mode}_start_time = ?, {mode}_slot_count = ?, updated_at = ?
+                    WHERE id = 1
+                    """,
+                    (
+                        json.dumps(full_phase, ensure_ascii=False),
+                        new_slots[0]["time_str"],
+                        len(new_slots),
+                        iso_now(),
+                    ),
+                )
+                conn.commit()
+                self._send_json(
+                    {
+                        "ok": True,
+                        "settings": get_settings_dict(conn),
+                        "slots": compute_effective_schedule(get_slots_for_mode(conn, mode), set()),
+                        "today": build_day_payload(conn, today_str()),
                     }
                 )
                 return
@@ -1575,15 +1940,25 @@ class WaterDropHandler(BaseHTTPRequestHandler):
                 )
 
                 if rebalance:
+                    phase_cfg = current.get("phase_config") or DEFAULT_PHASE_CONFIG
                     for mode in ("workday", "weekday"):
-                        slots = get_slots_for_mode(conn, mode)
-                        if slots:
-                            per = round_ml(daily_goal_ml / len(slots))
-                            running = 0
-                            for idx, s in enumerate(slots):
-                                ml = round_ml(max(50, daily_goal_ml - running)) if idx == len(slots) - 1 else per
-                                running += ml
-                                conn.execute("UPDATE schedule_slots SET base_ml = ? WHERE id = ?", (ml, s["id"]))
+                        old_blocked = {s["time_str"] for s in get_slots_for_mode(conn, mode) if s["cannot_drink"]}
+                        new_slots = generate_three_phase_slots(daily_goal_ml, phase_cfg.get(mode, DEFAULT_PHASE_CONFIG[mode]), mode)
+                        if new_slots:
+                            conn.execute("DELETE FROM schedule_slots WHERE mode = ?", (mode,))
+                            for s in new_slots:
+                                cannot = 1 if (mode == "workday" and s["time_str"] in old_blocked) else 0
+                                conn.execute(
+                                    """
+                                    INSERT INTO schedule_slots (mode, sort_order, time_str, base_ml, label, phase, cannot_drink)
+                                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                                    """,
+                                    (mode, s["sort_order"], s["time_str"], s["base_ml"], s["label"], s["phase"], cannot),
+                                )
+                            conn.execute(
+                                f"UPDATE user_settings SET {mode}_start_time = ?, {mode}_slot_count = ? WHERE id = 1",
+                                (new_slots[0]["time_str"], len(new_slots)),
+                            )
 
                 conn.commit()
                 self._send_json(
@@ -1615,18 +1990,21 @@ class WaterDropHandler(BaseHTTPRequestHandler):
                     parse_hhmm(t)
                     ml = max(50, min(2000, int(s.get("base_ml", 250))))
                     label = str(s.get("label", "")).strip() or f"第 {idx + 1} 次喝水"
+                    phase = str(s.get("phase", "continuous" if mode == "weekday" else "during_work"))
+                    if phase not in ("before_work", "during_work", "after_work", "continuous"):
+                        phase = "continuous" if mode == "weekday" else "during_work"
                     cannot = 1 if bool(s.get("cannot_drink", False)) else 0
-                    cleaned.append({"time_str": t, "base_ml": ml, "label": label, "cannot_drink": cannot})
+                    cleaned.append({"time_str": t, "base_ml": ml, "label": label, "phase": phase, "cannot_drink": cannot})
 
                 cleaned.sort(key=lambda x: x["time_str"])
                 conn.execute("DELETE FROM schedule_slots WHERE mode = ?", (mode,))
                 for idx, s in enumerate(cleaned):
                     conn.execute(
                         """
-                        INSERT INTO schedule_slots (mode, sort_order, time_str, base_ml, label, cannot_drink)
-                        VALUES (?, ?, ?, ?, ?, ?)
+                        INSERT INTO schedule_slots (mode, sort_order, time_str, base_ml, label, phase, cannot_drink)
+                        VALUES (?, ?, ?, ?, ?, ?, ?)
                         """,
-                        (mode, idx, s["time_str"], s["base_ml"], s["label"], s["cannot_drink"]),
+                        (mode, idx, s["time_str"], s["base_ml"], s["label"], s["phase"], s["cannot_drink"]),
                     )
                 # 同步更新該模式開始時間與次數
                 conn.execute(

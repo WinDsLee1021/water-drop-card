@@ -10,7 +10,7 @@
   const STORAGE_KEY = "wdc_private_app_v2";
   const SESSION_KEY = "wdc_private_session_v2";
   const MILESTONE_STEP = 8;
-  const HIDDEN_MILESTONE_STEP = 40;
+  const HIDDEN_STREAK_DAYS = 5;
 
   const DEFAULT_WEEKLY_MODES = {
     "1": "workday",
@@ -22,17 +22,35 @@
     "7": "weekday",
   };
 
+  const DEFAULT_PHASE_CONFIG = {
+    workday: {
+      before_work: { enabled: true, start_time: "07:30", end_time: "09:00", interval_min: 45, amount_ml: 400 },
+      during_work: { enabled: true, start_time: "09:00", end_time: "18:00", interval_min: 90, amount_ml: 200 },
+      after_work: { enabled: true, start_time: "18:00", end_time: "22:00", amount_ml: 350 },
+    },
+    weekday: {
+      continuous: true,
+      start_time: "09:00",
+      end_time: "22:00",
+      amount_ml: 350,
+    },
+  };
+
+  function cloneDefaultPhaseConfig() {
+    return JSON.parse(JSON.stringify(DEFAULT_PHASE_CONFIG));
+  }
+
   const ENCOURAGEMENT_QUOTES = [
-    "每一滴水，都是你溫柔照顧自己的證明。今日集滿 8 點的你超棒，繼續閃閃發亮吧！",
-    "喝水看似小事，能一天集滿 8 點卻是很了不起的自律，給認真生活的自己一個大大的掌聲！",
-    "今日 8 點完美達標！穩定補水的好習慣正在悄悄發揮魔力，願這份清爽陪你度過接下來的每一刻。",
-    "忙碌之中依然記得停下來喝滿 8 點水，這份從容與愛護自己的心真的很迷人！",
-    "又完成一張今日 8 點水滴集點卡啦！一天一天累積，你比想像中更有毅力。",
-    "今天的你也很認真照顧身體，集滿 8 點的每一分堅持，身體都會溫柔地回應你。",
-    "清澈的水滴帶來清晰的思緒，為今日集滿 8 點、持續前進的你喝采！",
+    "每一滴水，都是你溫柔照顧自己的證明。今日集滿全部點數的你超棒，繼續閃閃發亮吧！",
+    "喝水看似小事，能一天集滿全部水滴點數卻是很了不起的自律，給認真生活的自己一個大大的掌聲！",
+    "今日集點完美達標！穩定補水的好習慣正在悄悄發揮魔力，願這份清爽陪你度過接下來的每一刻。",
+    "忙碌之中依然記得喝滿今天的每一格水滴，這份從容與愛護自己的心真的很迷人！",
+    "又完成一整張今日水滴集點卡啦！一天一天累積，你比想像中更有毅力。",
+    "今天的你也很認真照顧身體，集滿點數的每一分堅持，身體都會溫柔地回應你。",
+    "清澈的水滴帶來清晰的思緒，為今日集滿點數、持續前進的你喝采！",
     "每一口溫潤的好水，都在為你的健康存摺默默加值，明天也繼續保持這份好節奏！",
     "今日水潤滿分！謝謝你沒有忽略身體的小提醒，今晚也請好好休息、溫柔對待自己喔。",
-    "點滴匯聚成海洋，今天集滿 8 點就是最棒的里程碑，期待明天繼續元氣滿滿！",
+    "點滴匯聚成海洋，今天集滿全部點數就是最棒的里程碑，期待明天繼續元氣滿滿！",
   ];
 
   // UTF-8 Base64 編碼保存隱藏獎勵文案，避免純文字掃視時劇透
@@ -126,6 +144,165 @@
     return { salt, hash: `fb_${(h >>> 0).toString(16)}` };
   }
 
+  function generateRestDayContinuousSlots(dailyGoalMl, restCfg, nextIdFn) {
+    const goal = Math.max(500, parseInt(dailyGoalMl, 10) || 3000);
+    const cfg = { ...DEFAULT_PHASE_CONFIG.weekday, ...(restCfg || {}) };
+    const sM = parseHHMM(cfg.start_time || "09:00");
+    let eM = Math.min(23 * 60 + 45, parseHHMM(cfg.end_time || "22:00"));
+    const cupTarget = Math.max(50, Math.min(1000, parseInt(cfg.amount_ml, 10) || 350));
+    if (eM <= sM) eM = Math.min(23 * 60 + 45, sM + 60);
+
+    const win = eM - sM;
+    let count = Math.max(2, Math.min(14, Math.round(goal / cupTarget)));
+    const maxByWin = Math.max(2, Math.floor(win / 30) + 1);
+    count = Math.min(count, maxByWin);
+
+    const baseCup = roundMl(goal / count);
+    let running = 0;
+    const slots = [];
+    for (let idx = 0; idx < count; idx++) {
+      let t = count > 1 ? Math.round(sM + (win * idx) / (count - 1)) : sM;
+      t = Math.min(eM, Math.round(t / 5) * 5);
+      let cupMl;
+      if (idx === count - 1) {
+        const rem = Math.max(50, goal - running);
+        cupMl = rem >= 50 ? Math.round(rem / 10) * 10 : 50;
+      } else {
+        cupMl = baseCup;
+        running += cupMl;
+      }
+      const lbl = idx === 0 ? "起床第一杯水" : idx === count - 1 && eM <= 22 * 60 ? "22點前收官水" : `休息日第 ${idx + 1} 杯`;
+      slots.push({
+        id: nextIdFn(),
+        mode: "weekday",
+        sort_order: idx,
+        time_str: formatHHMM(t),
+        base_ml: cupMl,
+        label: lbl,
+        phase: "continuous",
+        cannot_drink: false,
+      });
+    }
+    return slots;
+  }
+
+  function generateThreePhaseSlots(dailyGoalMl, phaseCfg, mode, nextIdFn) {
+    if (mode === "weekday") {
+      return generateRestDayContinuousSlots(dailyGoalMl, phaseCfg, nextIdFn);
+    }
+    const goal = Math.max(500, parseInt(dailyGoalMl, 10) || 3000);
+    const defs = DEFAULT_PHASE_CONFIG.workday;
+    const bw = { ...defs.before_work, ...(phaseCfg?.before_work || {}) };
+    const dw = { ...defs.during_work, ...(phaseCfg?.during_work || {}) };
+    const aw = { ...defs.after_work, ...(phaseCfg?.after_work || {}) };
+
+    const slots = [];
+    let usedMl = 0;
+
+    // 1. 上班前
+    if (bw.enabled !== false) {
+      const sM = parseHHMM(bw.start_time);
+      const eM = parseHHMM(bw.end_time);
+      const iv = Math.max(15, Math.min(240, parseInt(bw.interval_min, 10) || 45));
+      const ml = Math.max(50, Math.min(1000, parseInt(bw.amount_ml, 10) || 400));
+      if (eM > sM) {
+        const labels = ["起床暖胃水", "出門前補水", "上班前活力水"];
+        let t = sM;
+        let idx = 0;
+        while (t < eM && idx < 6) {
+          slots.push({
+            id: nextIdFn(),
+            mode,
+            sort_order: 0,
+            time_str: formatHHMM(t),
+            base_ml: ml,
+            label: labels[idx] || `上班前第 ${idx + 1} 杯`,
+            phase: "before_work",
+            cannot_drink: false,
+          });
+          usedMl += ml;
+          t += iv;
+          idx++;
+        }
+      }
+    }
+
+    // 2. 上班中（怕頻尿，少喝分次補水）
+    if (dw.enabled !== false) {
+      const sM = parseHHMM(dw.start_time);
+      const eM = parseHHMM(dw.end_time);
+      const iv = Math.max(20, Math.min(240, parseInt(dw.interval_min, 10) || 90));
+      const ml = Math.max(50, Math.min(1000, parseInt(dw.amount_ml, 10) || 200));
+      if (eM > sM) {
+        const lastT = slots.length ? parseHHMM(slots[slots.length - 1].time_str) : -999;
+        let t = sM > lastT ? sM : Math.min(eM - 1, lastT + 20);
+        const labels = ["上午輕補水", "專注小口水", "午間輕補水", "午後提神水", "下午茶小口水", "收尾補水"];
+        let idx = 0;
+        while (t < eM && idx < 10) {
+          slots.push({
+            id: nextIdFn(),
+            mode,
+            sort_order: 0,
+            time_str: formatHHMM(t),
+            base_ml: ml,
+            label: labels[idx] || `上班中小口水 #${idx + 1}`,
+            phase: "during_work",
+            cannot_drink: false,
+          });
+          usedMl += ml;
+          t += iv;
+          idx++;
+        }
+      }
+    }
+
+    // 3. 下班後（晚上 22:00 前自動等距平均剩餘時間與剩餘水量）
+    if (aw.enabled !== false) {
+      const sM = parseHHMM(aw.start_time);
+      const eM = Math.min(23 * 60 + 45, parseHHMM(aw.end_time || "22:00"));
+      const cupTarget = Math.max(50, Math.min(1000, parseInt(aw.amount_ml, 10) || 350));
+      const remainingMl = Math.max(0, goal - usedMl);
+
+      if (eM > sM && remainingMl > 0) {
+        let count = Math.max(1, Math.min(8, Math.round(remainingMl / cupTarget)));
+        const win = eM - sM;
+        const maxByWin = Math.max(1, Math.floor(win / 25) + 1);
+        count = Math.min(count, maxByWin);
+
+        const baseCup = roundMl(remainingMl / count);
+        let running = 0;
+        const labels = ["下班放鬆水", "晚餐後補水", "晚間舒緩補水", "22點前收官水"];
+        for (let idx = 0; idx < count; idx++) {
+          let t = count === 1 ? Math.min(eM, sM + Math.min(60, Math.floor(win / 2))) : Math.round(sM + (win * idx) / (count - 1));
+          t = Math.min(eM, Math.round(t / 5) * 5);
+          let cupMl;
+          if (idx === count - 1) {
+            const rem = Math.max(50, remainingMl - running);
+            cupMl = rem >= 50 ? Math.round(rem / 10) * 10 : 50;
+          } else {
+            cupMl = baseCup;
+            running += cupMl;
+          }
+          const lbl = idx === count - 1 && eM <= 22 * 60 ? "22點前收官水" : labels[idx] || `下班後第 ${idx + 1} 杯`;
+          slots.push({
+            id: nextIdFn(),
+            mode,
+            sort_order: 0,
+            time_str: formatHHMM(t),
+            base_ml: cupMl,
+            label: lbl,
+            phase: "after_work",
+            cannot_drink: false,
+          });
+        }
+      }
+    }
+
+    slots.sort((a, b) => a.time_str.localeCompare(b.time_str));
+    slots.forEach((s, i) => (s.sort_order = i));
+    return slots;
+  }
+
   function generateSlotsList(startTime, intervalMin, slotCount, dailyGoalMl, mode, nextIdFn) {
     const startM = parseHHMM(startTime);
     const count = Math.max(2, Math.min(16, parseInt(slotCount, 10) || 8));
@@ -179,8 +356,9 @@
   function createInitialDb() {
     let seq = 1;
     const nextId = () => seq++;
-    const workday = generateSlotsList("08:30", 60, 8, 3000, "workday", nextId);
-    const weekday = generateSlotsList("09:30", 60, 8, 3000, "weekday", nextId);
+    const phaseConfig = cloneDefaultPhaseConfig();
+    const workday = generateThreePhaseSlots(3000, phaseConfig.workday, "workday", nextId);
+    const weekday = generateThreePhaseSlots(3000, phaseConfig.weekday, "weekday", nextId);
     return {
       seq,
       logSeq: 1,
@@ -192,13 +370,14 @@
         daily_goal_ml: 3000,
         use_weight_formula: true,
         sound_enabled: true,
-        workday_start_time: "08:30",
+        workday_start_time: workday[0]?.time_str || "07:30",
         workday_interval_min: 60,
-        workday_slot_count: 8,
-        weekday_start_time: "09:30",
+        workday_slot_count: workday.length,
+        weekday_start_time: weekday[0]?.time_str || "08:30",
         weekday_interval_min: 60,
-        weekday_slot_count: 8,
+        weekday_slot_count: weekday.length,
         weekly_modes: { ...DEFAULT_WEEKLY_MODES },
+        phase_config: phaseConfig,
         ntfy_enabled: false,
         ntfy_server: "https://ntfy.sh",
         ntfy_topic: "",
@@ -223,6 +402,26 @@
           if (!parsed.settings.ntfy_server) parsed.settings.ntfy_server = "https://ntfy.sh";
           if (parsed.settings.ntfy_topic === undefined) parsed.settings.ntfy_topic = "";
           if (parsed.settings.ntfy_token === undefined) parsed.settings.ntfy_token = "";
+          if (!parsed.settings.phase_config || !parsed.settings.phase_config.weekday?.continuous) {
+            if (!parsed.settings.phase_config) {
+              parsed.settings.phase_config = cloneDefaultPhaseConfig();
+              const nextId = () => parsed.seq++;
+              parsed.slots.workday = generateThreePhaseSlots(
+                parsed.settings.daily_goal_ml || 3000,
+                parsed.settings.phase_config.workday,
+                "workday",
+                nextId
+              );
+            }
+            parsed.settings.phase_config.weekday = { ...DEFAULT_PHASE_CONFIG.weekday };
+            const nextId2 = () => parsed.seq++;
+            parsed.slots.weekday = generateRestDayContinuousSlots(
+              parsed.settings.daily_goal_ml || 3000,
+              parsed.settings.phase_config.weekday,
+              nextId2
+            );
+            saveDb(parsed);
+          }
           return parsed;
         }
       }
@@ -337,53 +536,87 @@
     return day === 0 ? "7" : String(day);
   }
 
+  function getDailyTargetPoints(db, dateStr) {
+    const s = db.settings;
+    const ov = db.daily_overrides[dateStr] || { mode_override: null, deferred_slot_ids: [] };
+    const defaultMode = s.weekly_modes[isoWeekday(dateStr)] || "workday";
+    const activeMode = ov.mode_override || defaultMode;
+    const rawSlots = db.slots[activeMode === "weekday" ? "weekday" : "workday"] || [];
+    const computed = computeEffectiveSchedule(rawSlots, new Set(ov.deferred_slot_ids || []));
+    const pts = computed.filter((sl) => !sl.is_blocked).reduce((acc, sl) => acc + (Number(sl.multiplier) || 1), 0);
+    return computed.length ? Math.max(1, pts) : MILESTONE_STEP;
+  }
+
   function checkAndUnlockDailyMilestones(db, dateStr) {
+    const targetPts = getDailyTargetPoints(db, dateStr);
     const dayPoints = db.logs
       .filter((l) => l.date_str === dateStr)
       .reduce((acc, l) => acc + (Number(l.points) || 0), 0);
-    const completed = Math.floor(dayPoints / MILESTONE_STEP);
-    if (completed <= 0) return null;
+    if (dayPoints < targetPts) return null;
 
-    const existing = new Set(db.daily_rewards.filter((r) => r.date_str === dateStr).map((r) => r.card_number));
-    let newly = null;
-    for (let cardNo = 1; cardNo <= completed; cardNo++) {
-      if (!existing.has(cardNo)) {
-        const msg = ENCOURAGEMENT_QUOTES[db.daily_rewards.length % ENCOURAGEMENT_QUOTES.length];
-        const rec = {
-          date_str: dateStr,
-          card_number: cardNo,
-          target_points: cardNo * MILESTONE_STEP,
-          message: msg,
-          unlocked_at: nowIso(),
-        };
-        db.daily_rewards.push(rec);
-        newly = rec;
-      }
-    }
-    return newly;
+    const already = db.daily_rewards.some((r) => r.date_str === dateStr && r.card_number === 1);
+    if (already) return null;
+
+    const msg = ENCOURAGEMENT_QUOTES[db.daily_rewards.length % ENCOURAGEMENT_QUOTES.length];
+    const rec = {
+      date_str: dateStr,
+      card_number: 1,
+      target_points: targetPts,
+      message: msg,
+      unlocked_at: nowIso(),
+    };
+    db.daily_rewards.push(rec);
+    return rec;
   }
 
-  function checkAndUnlockHiddenRewards(db) {
-    const totalPoints = db.logs.reduce((acc, l) => acc + (Number(l.points) || 0), 0);
-    const tiers = Math.floor(totalPoints / HIDDEN_MILESTONE_STEP);
-    if (tiers <= 0) return null;
-    const existing = new Set(db.hidden_rewards.map((r) => r.milestone_points));
-    let newly = null;
-    for (let tier = 1; tier <= tiers; tier++) {
-      const mp = tier * HIDDEN_MILESTONE_STEP;
-      if (!existing.has(mp)) {
-        const rec = {
-          milestone_points: mp,
-          tier,
-          title: decodeUtf8B64(SECRET_TITLE_B64),
-          note: decodeUtf8B64(SECRET_NOTE_B64),
-          unlocked_at: nowIso(),
-        };
-        db.hidden_rewards.push(rec);
-        newly = rec;
-      }
+  function computeAchievedStreak(db, refDateStr = null) {
+    const goalMl = Number(db.settings.daily_goal_ml) || 3000;
+    const dayMap = new Map();
+    db.logs.forEach((l) => dayMap.set(l.date_str, (dayMap.get(l.date_str) || 0) + (Number(l.amount_ml) || 0)));
+    const achieved = new Set();
+    dayMap.forEach((ml, ds) => {
+      if (goalMl > 0 && ml >= goalMl) achieved.add(ds);
+    });
+    (db.daily_rewards || []).forEach((r) => achieved.add(r.date_str));
+
+    const fmt = (dt) =>
+      `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
+    let cursor;
+    if (refDateStr) {
+      const [y, m, d] = refDateStr.split("-").map(Number);
+      cursor = new Date(y, m - 1, d);
+    } else {
+      cursor = new Date();
     }
-    return newly;
+    if (!achieved.has(fmt(cursor))) {
+      cursor.setDate(cursor.getDate() - 1);
+    }
+    let streak = 0;
+    while (achieved.has(fmt(cursor))) {
+      streak += 1;
+      cursor.setDate(cursor.getDate() - 1);
+    }
+    return streak;
+  }
+
+  function checkAndUnlockHiddenRewards(db, dateStr = null) {
+    const targetDate = dateStr || todayStr();
+    const streak = computeAchievedStreak(db, targetDate);
+    if (streak < HIDDEN_STREAK_DAYS || streak % HIDDEN_STREAK_DAYS !== 0) return null;
+    const alreadyToday = (db.hidden_rewards || []).some((r) => String(r.unlocked_at || "").startsWith(targetDate));
+    if (alreadyToday) return null;
+
+    const tier = (db.hidden_rewards || []).length + 1;
+    const rec = {
+      streak_days: streak,
+      milestone_points: streak,
+      tier,
+      title: decodeUtf8B64(SECRET_TITLE_B64),
+      note: decodeUtf8B64(SECRET_NOTE_B64),
+      unlocked_at: `${targetDate}T${nowHHMM()}:00`,
+    };
+    db.hidden_rewards.push(rec);
+    return rec;
   }
 
   function buildDayPayload(db, dateStr) {
@@ -417,20 +650,8 @@
     const totalMl = db.logs.reduce((acc, l) => acc + (Number(l.amount_ml) || 0), 0);
     const totalPoints = db.logs.reduce((acc, l) => acc + (Number(l.points) || 0), 0);
 
-    // 連續達標天數
-    const dayMap = new Map();
-    db.logs.forEach((l) => dayMap.set(l.date_str, (dayMap.get(l.date_str) || 0) + (Number(l.amount_ml) || 0)));
-    let streak = 0;
-    let cursor = new Date();
-    const fmt = (dt) =>
-      `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
-    if ((dayMap.get(fmt(cursor)) || 0) < goalMl) {
-      cursor.setDate(cursor.getDate() - 1);
-    }
-    while (goalMl > 0 && (dayMap.get(fmt(cursor)) || 0) >= goalMl) {
-      streak += 1;
-      cursor.setDate(cursor.getDate() - 1);
-    }
+    // 連續達標天數（達目標水量或集滿當日點數皆計入）
+    const streak = computeAchievedStreak(db, todayStr());
 
     const todayRewards = db.daily_rewards
       .filter((r) => r.date_str === dateStr)
@@ -438,8 +659,10 @@
     const allRewards = [...db.daily_rewards].sort(
       (a, b) => String(b.date_str).localeCompare(String(a.date_str)) || b.card_number - a.card_number
     );
-    const completedToday = Math.floor(todayPoints / MILESTONE_STEP);
-    const inCycle = todayPoints % MILESTONE_STEP;
+    const stepPts = computed.length
+      ? Math.max(1, computed.filter((sl) => !sl.is_blocked).reduce((acc, sl) => acc + (Number(sl.multiplier) || 1), 0))
+      : MILESTONE_STEP;
+    const completedToday = todayPoints >= stepPts ? 1 : 0;
 
     const unlockedHidden = [...db.hidden_rewards].sort((a, b) => b.milestone_points - a.milestone_points);
 
@@ -455,12 +678,12 @@
       slots: computed,
       logs: dayLogs,
       milestone: {
-        step: MILESTONE_STEP,
+        step: stepPts,
         date_str: dateStr,
         today_points: todayPoints,
         completed_today: completedToday,
-        current_in_cycle: inCycle,
-        remaining_to_next: MILESTONE_STEP - inCycle,
+        current_in_cycle: Math.min(stepPts, todayPoints),
+        remaining_to_next: Math.max(0, stepPts - todayPoints),
         today_reward: todayRewards[0] || null,
         total_unlocked_count: allRewards.length,
         unlocked_rewards: allRewards.slice(0, 30),
@@ -667,7 +890,8 @@
 
     if (method === "GET" && path === "/api/preview/hidden-reward") {
       return {
-        milestone_points: HIDDEN_MILESTONE_STEP,
+        streak_days: HIDDEN_STREAK_DAYS,
+        milestone_points: HIDDEN_STREAK_DAYS,
         tier: 1,
         title: decodeUtf8B64(SECRET_TITLE_B64),
         note: decodeUtf8B64(SECRET_NOTE_B64),
@@ -701,33 +925,34 @@
       if (weightKg < 20 || weightKg > 250) throw new Error("請輸入合理體重（20～250 kg）。");
       const useFormula = body.use_weight_formula !== false;
       const dailyGoalMl = useFormula ? roundMl(weightKg * 50) : Math.max(500, parseInt(body.daily_goal_ml, 10) || 3000);
-      const workStart = String(body.workday_start_time || "08:30");
-      const workIv = parseInt(body.workday_interval_min, 10) || 60;
-      const workCnt = parseInt(body.workday_slot_count, 10) || 8;
-      const weekStart = String(body.weekday_start_time || "09:30");
-      const weekIv = parseInt(body.weekday_interval_min, 10) || 60;
-      const weekCnt = parseInt(body.weekday_slot_count, 10) || 8;
-      parseHHMM(workStart);
-      parseHHMM(weekStart);
+      const defs = cloneDefaultPhaseConfig();
+      const pcIn = body.phase_config || {};
+      const mergedPhase = {
+        workday: {
+          before_work: { ...defs.workday.before_work, ...(pcIn.workday?.before_work || {}) },
+          during_work: { ...defs.workday.during_work, ...(pcIn.workday?.during_work || {}) },
+          after_work: { ...defs.workday.after_work, ...(pcIn.workday?.after_work || {}) },
+        },
+        weekday: { ...defs.weekday, ...(pcIn.weekday || {}), continuous: true },
+      };
+
+      const nextId = () => db.seq++;
+      db.slots.workday = generateThreePhaseSlots(dailyGoalMl, mergedPhase.workday, "workday", nextId);
+      db.slots.weekday = generateThreePhaseSlots(dailyGoalMl, mergedPhase.weekday, "weekday", nextId);
 
       Object.assign(db.settings, {
         onboarded: true,
         weight_kg: weightKg,
         daily_goal_ml: dailyGoalMl,
         use_weight_formula: useFormula,
-        workday_start_time: workStart,
-        workday_interval_min: workIv,
-        workday_slot_count: workCnt,
-        weekday_start_time: weekStart,
-        weekday_interval_min: weekIv,
-        weekday_slot_count: weekCnt,
+        workday_start_time: db.slots.workday[0]?.time_str || "07:30",
+        workday_slot_count: db.slots.workday.length,
+        weekday_start_time: db.slots.weekday[0]?.time_str || "08:30",
+        weekday_slot_count: db.slots.weekday.length,
         weekly_modes: body.weekly_modes || db.settings.weekly_modes,
+        phase_config: mergedPhase,
         updated_at: nowIso(),
       });
-
-      const nextId = () => db.seq++;
-      db.slots.workday = generateSlotsList(workStart, workIv, workCnt, dailyGoalMl, "workday", nextId);
-      db.slots.weekday = generateSlotsList(weekStart, weekIv, weekCnt, dailyGoalMl, "weekday", nextId);
       saveDb(db);
       return { ok: true, settings: db.settings };
     }
@@ -765,7 +990,7 @@
       };
       db.logs.push(log);
       const unlockedReward = checkAndUnlockDailyMilestones(db, dateS);
-      const unlockedHidden = checkAndUnlockHiddenRewards(db);
+      const unlockedHidden = checkAndUnlockHiddenRewards(db, dateS);
       saveDb(db);
       return {
         ok: true,
@@ -832,7 +1057,7 @@
       };
       db.logs.push(log);
       const unlockedReward = dateS === todayStr() ? checkAndUnlockDailyMilestones(db, dateS) : null;
-      const unlockedHidden = checkAndUnlockHiddenRewards(db);
+      const unlockedHidden = dateS === todayStr() ? checkAndUnlockHiddenRewards(db, dateS) : null;
       saveDb(db);
       return {
         ok: true,
@@ -883,15 +1108,19 @@
       s.updated_at = nowIso();
 
       if (body.rebalance_slots) {
+        const pc = s.phase_config || cloneDefaultPhaseConfig();
         ["workday", "weekday"].forEach((mode) => {
-          const list = db.slots[mode] || [];
-          if (!list.length) return;
-          const per = roundMl(s.daily_goal_ml / list.length);
-          let running = 0;
-          list.forEach((sl, idx) => {
-            sl.base_ml = idx === list.length - 1 ? roundMl(Math.max(50, s.daily_goal_ml - running)) : per;
-            running += sl.base_ml;
+          const oldBlocked = new Set((db.slots[mode] || []).filter((x) => x.cannot_drink).map((x) => x.time_str));
+          const nextId = () => db.seq++;
+          const fresh = generateThreePhaseSlots(s.daily_goal_ml, pc[mode] || DEFAULT_PHASE_CONFIG[mode], mode, nextId);
+          fresh.forEach((sl) => {
+            if (mode === "workday" && oldBlocked.has(sl.time_str)) sl.cannot_drink = true;
           });
+          db.slots[mode] = fresh;
+          if (fresh.length) {
+            s[`${mode}_start_time`] = fresh[0].time_str;
+            s[`${mode}_slot_count`] = fresh.length;
+          }
         });
       }
       saveDb(db);
@@ -921,6 +1150,11 @@
             time_str: String(s.time_str).trim(),
             base_ml: Math.max(50, Math.min(2000, parseInt(s.base_ml, 10) || 250)),
             label: String(s.label || "").trim() || `第 ${idx + 1} 次喝水`,
+            phase: ["before_work", "during_work", "after_work", "continuous"].includes(s.phase)
+              ? s.phase
+              : mode === "weekday"
+              ? "continuous"
+              : "during_work",
             cannot_drink: !!s.cannot_drink,
           };
         })
@@ -929,6 +1163,41 @@
       db.slots[mode] = cleaned;
       db.settings[`${mode}_start_time`] = cleaned[0].time_str;
       db.settings[`${mode}_slot_count`] = cleaned.length;
+      db.settings.updated_at = nowIso();
+      saveDb(db);
+      return {
+        ok: true,
+        settings: db.settings,
+        slots: computeEffectiveSchedule(db.slots[mode], new Set()),
+        today: buildDayPayload(db, todayStr()),
+      };
+    }
+
+    if (method === "POST" && path === "/api/schedules/apply-phases") {
+      const mode = body.mode === "weekday" ? "weekday" : "workday";
+      const defs = DEFAULT_PHASE_CONFIG[mode];
+      const inCfg = body.phase_config || {};
+      const mergedMode =
+        mode === "weekday"
+          ? { ...defs, ...inCfg, continuous: true }
+          : {
+              before_work: { ...defs.before_work, ...(inCfg.before_work || {}) },
+              during_work: { ...defs.during_work, ...(inCfg.during_work || {}) },
+              after_work: { ...defs.after_work, ...(inCfg.after_work || {}) },
+            };
+      if (!db.settings.phase_config) db.settings.phase_config = cloneDefaultPhaseConfig();
+      db.settings.phase_config[mode] = mergedMode;
+
+      const oldBlocked = new Set((db.slots[mode] || []).filter((x) => x.cannot_drink).map((x) => x.time_str));
+      const nextId = () => db.seq++;
+      const fresh = generateThreePhaseSlots(db.settings.daily_goal_ml, mergedMode, mode, nextId);
+      if (!fresh.length) throw new Error("請至少開啟一個飲水時段並確認結束時間晚於開始時間。");
+      fresh.forEach((sl) => {
+        if (mode === "workday" && oldBlocked.has(sl.time_str)) sl.cannot_drink = true;
+      });
+      db.slots[mode] = fresh;
+      db.settings[`${mode}_start_time`] = fresh[0].time_str;
+      db.settings[`${mode}_slot_count`] = fresh.length;
       db.settings.updated_at = nowIso();
       saveDb(db);
       return {

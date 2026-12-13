@@ -748,6 +748,7 @@ input:focus, select:focus {
 
 .mobile-brand {
   display: none;
+  white-space: nowrap;
   font-weight: 900;
   font-size: 16px;
 }
@@ -3093,6 +3094,550 @@ input:focus, select:focus {
   .toast-container { bottom: 76px; right: 14px; left: 14px; }
 }
 
+/* ==================== 可愛連續水滴集點卡（v9 清爽水藍主題） ==================== */
+.cute-stamp-booklet {
+  position: relative;
+  background-color: #ffffff;
+  background-image:
+    radial-gradient(rgba(14, 165, 233, 0.09) 1px, transparent 0),
+    linear-gradient(180deg, #ffffff 0%, #f4faff 100%);
+  background-size: 16px 16px, 100% 100%;
+  border: 2px solid #bae6fd;
+  border-radius: 24px;
+  padding: 22px 20px 18px;
+  box-shadow:
+    0 4px 0 #d6efff,
+    0 14px 32px rgba(2, 132, 199, 0.10),
+    inset 0 0 0 6px #ffffff,
+    inset 0 0 0 7.5px rgba(56, 189, 248, 0.34);
+  overflow: hidden;
+}
+
+.paper-corner {
+  position: absolute;
+  font-size: 13px;
+  color: #7dd3fc;
+  opacity: 0.85;
+  pointer-events: none;
+  z-index: 2;
+}
+.pc-tl { top: 10px; left: 12px; }
+.pc-tr { top: 10px; right: 12px; }
+.pc-bl { bottom: 9px; left: 12px; }
+.pc-br { bottom: 9px; right: 12px; }
+
+/* 集點卡左右半圓撕口 */
+.booklet-notch {
+  position: absolute;
+  top: 78px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--bg-page);
+  border: 2px solid #bae6fd;
+  z-index: 2;
+}
+
+.booklet-notch-left { left: -14px; }
+.booklet-notch-right { right: -14px; }
+
+.booklet-header {
+  padding: 2px 4px 14px;
+  margin-bottom: 16px;
+  border-bottom: 2px dashed #bae6fd;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.booklet-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.paper-title-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.booklet-ribbon {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #38bdf8 0%, #0284c7 100%);
+  color: #ffffff;
+  font-size: 15px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  box-shadow: 0 5px 14px rgba(2, 132, 199, 0.28);
+}
+
+.paper-stamp-sub {
+  font-family: "Plus Jakarta Sans", sans-serif;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: #0369a1;
+  border: 1.5px solid #bae6fd;
+  background: #f0f9ff;
+  padding: 3px 8px;
+  border-radius: 6px;
+}
+
+.paper-meta-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.paper-serial-no {
+  font-family: "Plus Jakarta Sans", monospace;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #0284c7;
+  letter-spacing: 0.05em;
+}
+
+.booklet-count-pill {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #0369a1;
+  background: #f0f9ff;
+  border: 1.5px solid #bae6fd;
+  padding: 4px 11px;
+  border-radius: 999px;
+}
+
+.booklet-legend {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.phase-dot {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11.5px;
+  font-weight: 800;
+  padding: 3px 9px;
+  border-radius: 999px;
+}
+
+.phase-dot.before_work {
+  background: #ffedd5;
+  color: #c2410c;
+  border: 1px solid #fdba74;
+}
+
+.phase-dot.during_work {
+  background: #e0f2fe;
+  color: #0369a1;
+  border: 1px solid #93c5fd;
+}
+
+.phase-dot.after_work {
+  background: #f3e8ff;
+  color: #7e22ce;
+  border: 1px solid #d8b4fe;
+}
+
+/* 連續集點格（桌機 4 欄、手機 2 欄） */
+.cute-trail-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px 16px;
+  position: relative;
+}
+
+.cute-stamp-node {
+  position: relative;
+  background: #ffffff;
+  border: 2px dashed #bae6fd;
+  border-radius: 18px;
+  padding: 12px 10px 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: 7px;
+  text-align: center;
+  min-width: 0;
+  box-shadow: 0 3px 10px rgba(2, 132, 199, 0.06);
+  transition: transform 0.16s, box-shadow 0.18s, border-color 0.18s;
+}
+
+.cute-stamp-node:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 22px rgba(2, 132, 199, 0.13);
+}
+
+/* 三大時段柔和標示色調 */
+.cute-stamp-node.phase-before_work {
+  border-color: #fed7aa;
+  background: linear-gradient(180deg, #fffaf2 0%, #ffffff 70%);
+}
+
+.cute-stamp-node.phase-during_work {
+  border-color: #bae6fd;
+  background: linear-gradient(180deg, #f0f9ff 0%, #ffffff 70%);
+}
+
+.cute-stamp-node.phase-after_work {
+  border-color: #e9d5ff;
+  background: linear-gradient(180deg, #faf5ff 0%, #ffffff 70%);
+}
+
+.cute-stamp-node.is-double {
+  border-style: solid;
+  border-color: #f59e0b;
+  background: linear-gradient(180deg, #fffbeb 0%, #ffffff 70%);
+}
+
+.cute-stamp-node.is-stamped {
+  border-style: solid;
+  border-color: #6ee7b7;
+  background: linear-gradient(180deg, #ecfdf5 0%, #ffffff 72%);
+}
+
+.cute-stamp-node.is-blocked {
+  border-style: dashed;
+  border-color: #cbd5e1;
+  background: repeating-linear-gradient(-45deg, #f8fafc, #f8fafc 8px, #f1f5f9 8px, #f1f5f9 16px);
+  opacity: 0.85;
+}
+
+/* 連續集點軌跡箭頭（最後一格強制隱藏！） */
+.cute-trail-connector {
+  position: absolute;
+  right: -17px;
+  top: 52%;
+  width: 16px;
+  height: 16px;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 900;
+  color: #7dd3fc;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.cute-trail-connector.done {
+  color: #10b981;
+}
+
+.cute-stamp-node:nth-child(4n) .cute-trail-connector {
+  display: none;
+}
+
+.cute-stamp-node:last-child .cute-trail-connector {
+  display: none !important;
+}
+
+.cute-node-head {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.cute-step-num {
+  font-family: "Plus Jakarta Sans", monospace;
+  font-size: 11px;
+  font-weight: 800;
+  min-width: 24px;
+  height: 22px;
+  padding: 0 5px;
+  border-radius: 6px;
+  background: #e0f2fe;
+  color: #0369a1;
+  border: 1px solid #bae6fd;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.cute-stamp-node.is-stamped .cute-step-num {
+  background: #10b981;
+  border-color: #10b981;
+  color: #ffffff;
+}
+
+.cute-phase-pill {
+  font-size: 10.5px;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.cute-phase-pill.before_work { background: #ffedd5; color: #c2410c; }
+.cute-phase-pill.during_work { background: #e0f2fe; color: #0369a1; }
+.cute-phase-pill.after_work { background: #f3e8ff; color: #7e22ce; }
+.cute-phase-pill.double { background: #fef3c7; color: #b45309; }
+
+.cute-time-ml {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.cute-time {
+  font-family: "Plus Jakarta Sans", sans-serif;
+  font-size: 17px;
+  font-weight: 800;
+  color: var(--ink-primary);
+}
+
+.cute-ml {
+  font-family: "Plus Jakarta Sans", sans-serif;
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--sky-600);
+}
+
+.cute-stamp-node.phase-before_work .cute-ml { color: #ea580c; }
+.cute-stamp-node.phase-after_work .cute-ml { color: #9333ea; }
+.cute-stamp-node.is-double .cute-ml { color: #d97706; }
+.cute-stamp-node.is-stamped .cute-ml { color: #059669; }
+
+.cute-slot-sub {
+  font-size: 11px;
+  color: var(--ink-muted);
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.cute-goal-flag {
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #0369a1;
+  background: #e0f2fe;
+  border: 1px solid #bae6fd;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+/* 可愛微笑水滴圓形圖章按鈕 */
+.cute-kawaii-svg {
+  width: 30px;
+  height: 30px;
+  display: block;
+}
+
+.quick-bar-center {
+  justify-content: center;
+}
+
+.phase-dot.continuous {
+  background: #e0f2fe;
+  color: #0369a1;
+  border: 1px solid #bae6fd;
+}
+
+.cute-stamp-node.phase-continuous {
+  border-color: #bae6fd;
+  background: linear-gradient(180deg, #f0f9ff 0%, #ffffff 68%);
+}
+
+.cute-phase-pill.continuous {
+  background: #e0f2fe;
+  color: #0369a1;
+}
+
+.cute-stamp-node.phase-continuous .cute-ml {
+  color: #0284c7;
+}
+
+/* 連續按兩次防誤觸：第 1 下確認中亮環狀態（v9 水藍脈動環） */
+.stamp-circle-btn.confirm-armed {
+  border-style: solid !important;
+  border-color: #0284c7 !important;
+  background: radial-gradient(circle at 35% 30%, #ffffff 0%, #e0f2fe 70%, #bae6fd 100%) !important;
+  color: #0369a1 !important;
+  transform: scale(1.08) !important;
+  box-shadow:
+    inset 0 0 0 4px rgba(255, 255, 255, 0.92),
+    0 0 0 6px rgba(14, 165, 233, 0.25),
+    0 10px 24px rgba(2, 132, 199, 0.28) !important;
+  animation: confirmPulse 0.85s ease-in-out infinite;
+}
+
+.stamp-circle-btn.is-double.confirm-armed {
+  border-color: #ea580c !important;
+  background: radial-gradient(circle at 35% 30%, #ffffff 0%, #ffedd5 72%, #fdba74 100%) !important;
+  color: #9a3412 !important;
+  box-shadow:
+    inset 0 0 0 4px rgba(255, 255, 255, 0.92),
+    0 0 0 6px rgba(234, 88, 12, 0.26),
+    0 12px 26px rgba(234, 88, 12, 0.32) !important;
+}
+
+.stamp-armed-icon {
+  font-size: 20px;
+  line-height: 1;
+}
+
+@keyframes confirmPulse {
+  0%, 100% { box-shadow: inset 0 0 0 4px rgba(255, 255, 255, 0.92), 0 0 0 4px rgba(14, 165, 233, 0.32), 0 10px 22px rgba(2, 132, 199, 0.24); }
+  50% { box-shadow: inset 0 0 0 4px rgba(255, 255, 255, 0.92), 0 0 0 9px rgba(14, 165, 233, 0.14), 0 12px 26px rgba(2, 132, 199, 0.32); }
+}
+
+.rest-continuous-card {
+  border-radius: 18px;
+  padding: 16px;
+  border: 1.5px solid #bae6fd;
+  background: linear-gradient(180deg, #f0f9ff 0%, #ffffff 72%);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.rest-controls-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.milestone-dots {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.booklet-footer-note {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 2px dashed #bae6fd;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink-muted);
+}
+
+/* ==================== 三大飲水時段設定卡片 ==================== */
+.phase-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.phase-card {
+  border-radius: 18px;
+  padding: 14px;
+  border: 1.5px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.phase-card.before_work, .phase-soft-before {
+  background: linear-gradient(180deg, #fff7ed 0%, #ffffff 70%);
+  border-color: #fed7aa;
+}
+
+.phase-card.during_work, .phase-soft-during {
+  background: linear-gradient(180deg, #f0f9ff 0%, #ffffff 70%);
+  border-color: #bae6fd;
+}
+
+.phase-card.after_work, .phase-soft-after {
+  background: linear-gradient(180deg, #faf5ff 0%, #ffffff 70%);
+  border-color: #e9d5ff;
+}
+
+.phase-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.phase-title {
+  font-size: 14.5px;
+  font-weight: 900;
+  color: var(--ink-primary);
+}
+
+.phase-subtotal {
+  font-size: 11.5px;
+  font-weight: 800;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: #ffffff;
+  border: 1px solid var(--border);
+  color: var(--sky-700);
+}
+
+.phase-hint {
+  margin: -4px 0 0;
+  font-size: 12px;
+  color: var(--ink-secondary);
+  line-height: 1.4;
+}
+
+.phase-auto-summary {
+  background: linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%);
+  border: 1.5px solid #bae6fd;
+  border-radius: 16px;
+  padding: 13px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.phase-summary-text {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink-primary);
+  line-height: 1.5;
+  flex: 1;
+  min-width: 200px;
+}
+
+.ob-phases-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sched-phase-select {
+  height: 44px;
+  font-size: 13px !important;
+  padding: 0 8px !important;
+}
+
+@media (max-width: 920px) {
+  .phase-cards-grid { grid-template-columns: 1fr; }
+  .cute-trail-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .cute-stamp-node:nth-child(4n) .cute-trail-connector { display: flex; }
+  .cute-stamp-node:nth-child(3n) .cute-trail-connector { display: none; }
+  .cute-stamp-node:last-child .cute-trail-connector { display: none !important; }
+}
+
 @media (max-width: 560px) {
   .auth-view { padding: max(16px, env(safe-area-inset-top)) 12px max(20px, env(safe-area-inset-bottom)); }
   .auth-card { padding: 22px 16px 20px; border-radius: 22px; }
@@ -3100,35 +3645,42 @@ input:focus, select:focus {
   .logo-drop { width: 50px; height: 50px; border-radius: 15px; }
   .auth-title { font-size: 20px; }
   .auth-subtitle { font-size: 13px; }
+  .topbar-right { flex-shrink: 0; }
+  .mode-pill { white-space: nowrap; }
   .main-content { padding: 14px 12px 86px; }
   .card { padding: 16px 14px; }
-  /* 手機端集點卡：直列 2 排 × 橫列 4 排（由左上至右下依序排列） */
-  .stamp-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-  .stamp-card { padding: 12px 10px; border-radius: 16px; gap: 8px; min-width: 0; }
-  .stamp-top { gap: 4px; }
-  .stamp-time { font-size: 17px; }
-  .stamp-label { font-size: 11.5px; line-height: 1.3; }
-  .stamp-badge { font-size: 10px; padding: 3px 6px; }
-  .stamp-ml-num { font-size: 18px; }
-  .stamp-ml-detail { font-size: 10.5px; line-height: 1.35; }
-  .stamp-circle-btn { width: 78px; height: 78px; border-width: 2.5px; }
+  .cute-stamp-booklet { padding: 16px 12px 14px; border-radius: 22px; }
+  .booklet-notch { display: none; }
+  /* 手機端可愛連續集點卡：直列 2 排由左上至右下連續串聯 */
+  .cute-trail-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 12px; }
+  .cute-stamp-node:nth-child(3n) .cute-trail-connector,
+  .cute-stamp-node:nth-child(4n) .cute-trail-connector { display: flex; }
+  .cute-stamp-node:nth-child(2n) .cute-trail-connector,
+  .cute-stamp-node:last-child .cute-trail-connector { display: none; }
+  .cute-trail-connector { right: -13px; width: 12px; font-size: 11px; }
+  .cute-stamp-node { padding: 10px 8px 9px; border-radius: 18px; gap: 6px; }
+  .cute-time { font-size: 15.5px; }
+  .cute-ml { font-size: 12px; }
+  .stamp-circle-btn { width: 76px; height: 76px; border-width: 2.5px; }
   .stamp-circle-btn::before { inset: 5px; }
   .stamp-btn-emblem { font-size: 20px; }
-  .stamp-btn-text { font-size: 11.5px; }
+  .stamp-btn-text { font-size: 11px; }
   .stamp-btn-pts { font-size: 9.5px; }
-  .stamped-ink-seal { width: 78px; height: 78px; border-width: 3px; }
-  .stamp-fx-ring { width: 78px; height: 78px; }
-  .seal-check-icon { font-size: 16px; }
-  .seal-main-label { font-size: 12px; }
+  .stamped-ink-seal { width: 76px; height: 76px; border-width: 3px; }
+  .stamp-fx-ring { width: 76px; height: 76px; }
+  .seal-check-icon { font-size: 15px; }
+  .seal-main-label { font-size: 11.5px; }
   .seal-time-label { font-size: 9.5px; }
-  .seal-sub-caption { font-size: 10.5px; text-align: center; }
-  .btn-defer-subtle { font-size: 10.5px; padding: 4px 2px; line-height: 1.3; text-align: center; }
+  .seal-sub-caption { font-size: 10px; text-align: center; }
+  .btn-defer-subtle { font-size: 10px; padding: 3px 2px; line-height: 1.3; text-align: center; }
   .stamp-fx-particle.p1 { --tx: -34px; --ty: -32px; }
   .stamp-fx-particle.p2 { --tx: 36px; --ty: -30px; }
   .stamp-fx-particle.p3 { --tx: -38px; --ty: 14px; }
   .stamp-fx-particle.p4 { --tx: 38px; --ty: 16px; }
   .stamp-fx-particle.p5 { --tx: 0px; --ty: -42px; }
   .stamp-fx-particle.p6 { --tx: 20px; --ty: 34px; }
+  .phase-card .form-grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .rest-controls-grid { grid-template-columns: 1fr; }
   .schedule-controls { grid-template-columns: 1fr; }
   .sched-row { grid-template-columns: 1fr; }
   .inline-action { flex-wrap: wrap; }

@@ -21,6 +21,8 @@
     editingSlots: [],
     selectedHistoryDate: "",
     justStampedSlotId: null,
+    armedStampSlotId: null,
+    armedStampTimer: null,
     notifiedSlots: new Set(),
     bannerSlotId: null,
     reminderTimer: null,
@@ -38,7 +40,7 @@
 
   const MODE_LABEL = {
     workday: "上班日",
-    weekday: "平日",
+    weekday: "休息日",
     off: "休息日",
   };
 
@@ -413,6 +415,108 @@
     confettiRafId = requestAnimationFrame(tick);
   }
 
+  // 點擊最後一杯喝水蓋章時的輕盈撒花小動畫
+  function launchMiniConfetti() {
+    const canvas = $("#confettiCanvas");
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const W = window.innerWidth;
+    const H = window.innerHeight;
+    canvas.width = Math.round(W * dpr);
+    canvas.height = Math.round(H * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    canvas.classList.remove("hidden");
+
+    const palette = ["#f59e0b", "#fb7185", "#38bdf8", "#34d399", "#f472b6", "#fbbf24"];
+    for (let i = 0; i < 46; i++) {
+      const ang = -Math.PI * (0.15 + Math.random() * 0.7);
+      const spd = 5 + Math.random() * 8.5;
+      confettiParticles.push({
+        x: W * (0.3 + Math.random() * 0.4),
+        y: H * 0.56,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd - 2,
+        size: i % 5 === 0 ? 12 + Math.random() * 6 : 6 + Math.random() * 5,
+        color: palette[Math.floor(Math.random() * palette.length)],
+        rotation: Math.random() * Math.PI * 2,
+        vRot: (Math.random() - 0.5) * 0.24,
+        tilt: Math.random() * Math.PI * 2,
+        vTilt: 0.1 + Math.random() * 0.12,
+        drag: 0.98,
+        gravity: 0.22,
+        life: 0,
+        maxLife: 110 + Math.random() * 55,
+        kind: i % 6 === 0 ? "heart" : i % 5 === 0 ? "sparkle" : "ribbon",
+      });
+    }
+
+    if (confettiRafId) return;
+
+    const drawHeart = (x, y, sz, color, alpha, rot) => {
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.translate(x, y);
+      ctx.rotate(rot * 0.3);
+      ctx.fillStyle = color;
+      const s = sz * 0.48;
+      ctx.beginPath();
+      ctx.moveTo(0, s * 0.35);
+      ctx.bezierCurveTo(-s, -s * 0.45, -s * 1.15, s * 0.65, 0, s * 1.25);
+      ctx.bezierCurveTo(s * 1.15, s * 0.65, s, -s * 0.45, 0, s * 0.35);
+      ctx.fill();
+      ctx.restore();
+    };
+
+    const tick = () => {
+      ctx.clearRect(0, 0, W, H);
+      for (let i = confettiParticles.length - 1; i >= 0; i--) {
+        const p = confettiParticles[i];
+        p.life += 1;
+        p.vx *= p.drag;
+        p.vy = p.vy * p.drag + p.gravity;
+        p.x += p.vx + Math.sin(p.life * 0.09 + p.tilt) * 0.45;
+        p.y += p.vy;
+        p.rotation += p.vRot;
+        p.tilt += p.vTilt;
+
+        const alpha = Math.max(0, 1 - Math.max(0, (p.life - p.maxLife * 0.6) / (p.maxLife * 0.4)));
+        if (p.life >= p.maxLife || p.y > H + 50 || alpha <= 0.01) {
+          confettiParticles.splice(i, 1);
+          continue;
+        }
+        if (p.kind === "heart") {
+          drawHeart(p.x, p.y, p.size, p.color, alpha, p.rotation);
+        } else if (p.kind === "sparkle") {
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          ctx.fillStyle = "#fbbf24";
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.size * 0.32, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        } else {
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          ctx.translate(p.x, p.y);
+          ctx.rotate(p.rotation);
+          ctx.scale(1, Math.cos(p.tilt));
+          ctx.fillStyle = p.color;
+          ctx.fillRect(-p.size * 0.55, -p.size * 0.3, p.size * 1.1, p.size * 0.6);
+          ctx.restore();
+        }
+      }
+      if (confettiParticles.length > 0) {
+        confettiRafId = requestAnimationFrame(tick);
+      } else {
+        stopConfettiShower();
+      }
+    };
+    confettiRafId = requestAnimationFrame(tick);
+  }
+
   // ==================== 頂部提醒橫幅 & 瀏覽器系統通知 ====================
   function showReminderBanner({ title, desc, isDouble = false, slotId = null }) {
     const banner = $("#reminderBanner");
@@ -513,14 +617,24 @@
   }
 
   function openOnboardingModal() {
-    const s = state.settings;
+    const s = state.settings || {};
+    const pc = s.phase_config?.workday || {};
+    const bw = pc.before_work || { start_time: "07:30", end_time: "09:00", interval_min: 45, amount_ml: 400 };
+    const dw = pc.during_work || { start_time: "09:00", end_time: "18:00", interval_min: 90, amount_ml: 200 };
+    const aw = pc.after_work || { start_time: "18:00", end_time: "22:00", amount_ml: 350 };
+
     $("#obWeightKg").value = s.weight_kg || 60;
-    $("#obWorkStart").value = s.workday_start_time || "08:30";
-    $("#obWorkInterval").value = s.workday_interval_min || 60;
-    $("#obWorkCount").value = s.workday_slot_count || 8;
-    $("#obWeekStart").value = s.weekday_start_time || "09:30";
-    $("#obWeekInterval").value = s.weekday_interval_min || 60;
-    $("#obWeekCount").value = s.weekday_slot_count || 8;
+    $("#obBeforeStart").value = bw.start_time || "07:30";
+    $("#obBeforeEnd").value = bw.end_time || "09:00";
+    $("#obBeforeInterval").value = bw.interval_min || 45;
+    $("#obBeforeMl").value = bw.amount_ml || 400;
+    $("#obDuringStart").value = dw.start_time || "09:00";
+    $("#obDuringEnd").value = dw.end_time || "18:00";
+    $("#obDuringInterval").value = dw.interval_min || 90;
+    $("#obDuringMl").value = dw.amount_ml || 200;
+    $("#obAfterStart").value = aw.start_time || "18:00";
+    $("#obAfterEnd").value = aw.end_time || "22:00";
+    $("#obAfterMl").value = aw.amount_ml || 350;
     updateOnboardingGoalPreview();
     $("#onboardingModal").classList.remove("hidden");
   }
@@ -591,14 +705,27 @@
       ? `依體重 ${s.weight_kg} kg × 50 ml 自動計算`
       : `已自訂每日目標（體重 ${s.weight_kg} kg）`;
 
+    const stepPts = t.milestone?.step || t.slots?.length || 8;
     $("#statRemainingMl").textContent = t.remaining_ml > 0 ? `${formatNumber(t.remaining_ml)} ml` : "今日達標 🎉";
-    $("#statTodayPoints").textContent = `${t.today_points} / 8 點`;
+    $("#statTodayPoints").textContent = `${t.today_points} / ${stepPts} 點`;
     $("#statLifetimePoints").textContent = `${formatNumber(t.lifetime.total_points)} 點`;
     $("#statStreakDays").textContent = `${t.lifetime.streak_days} 天`;
 
+    const normalizedMode = t.active_mode === "workday" ? "workday" : "weekday";
     $$(".mode-chip").forEach((btn) => {
-      btn.classList.toggle("active", btn.dataset.dayMode === t.active_mode);
+      btn.classList.toggle("active", btn.dataset.dayMode === normalizedMode);
     });
+
+    // 依今日模式動態切換可愛集點卡圖例（上班日三段 vs 休息日連續不分段）
+    const legendEl = $("#bookletLegend");
+    if (legendEl) {
+      legendEl.innerHTML =
+        normalizedMode === "workday"
+          ? `<span class="phase-dot before_work">🌅 上班前</span>
+             <span class="phase-dot during_work">💼 上班中（少喝防頻尿）</span>
+             <span class="phase-dot after_work">🌙 下班後（22:00前喝完）</span>`
+          : `<span class="phase-dot continuous">☀️ 休息日連續不分段（輕鬆均分至 22:00 前喝完）</span>`;
+    }
 
     updateNextReminderInfo();
     renderMilestoneBar();
@@ -610,14 +737,14 @@
     if (!m) return;
 
     const step = m.step || 8;
-    const filled = m.today_points >= step ? step : m.current_in_cycle;
+    const filled = Math.min(step, m.today_points);
     $("#milestoneDots").innerHTML = Array.from({ length: step }, (_, i) => {
       const isFilled = i < filled;
       return `<span class="m-dot ${isFilled ? "filled" : ""}">${isFilled ? "💧" : i + 1}</span>`;
     }).join("");
 
     if (m.completed_today > 0) {
-      $("#milestoneProgressText").textContent = `今日已集滿 ${step} 點！（明日 00:00 自動重置集點卡）`;
+      $("#milestoneProgressText").textContent = `🎉 今日點數全部集滿！（明日 00:00 自動重置集點卡）`;
     } else {
       $("#milestoneProgressText").textContent = `${m.today_points} / ${step} 點（再集 ${m.remaining_to_next} 點解鎖鼓勵語）`;
     }
@@ -633,7 +760,7 @@
 
     if (m.today_reward) {
       latestBox.classList.remove("hidden");
-      latestBox.textContent = `💌 今日集滿 ${step} 點鼓勵：「${m.today_reward.message}」`;
+      latestBox.textContent = `💌 今日集滿點數鼓勵：「${m.today_reward.message}」`;
     } else {
       latestBox.classList.add("hidden");
     }
@@ -647,11 +774,11 @@
 
     const step = m?.step || 8;
     $("#encBadge").textContent = isNewUnlock
-      ? `🎉 今日集滿 ${target.target_points || step} 點！`
-      : `💌 每日 ${step} 點鼓勵收藏`;
-    $("#encTitle").textContent = `${target.date_str} 水滴集點卡達成`;
+      ? `🎉 今日點數全部集滿（${target.target_points || step} 點）！`
+      : `💌 每日集滿點數鼓勵收藏`;
+    $("#encTitle").textContent = `${target.date_str} 水滴集點卡完美達標`;
     $("#encQuoteText").textContent = target.message;
-    $("#encMeta").textContent = `當日達 ${target.target_points || step} 點解鎖 · 集點卡每日 00:00 自動重置`;
+    $("#encMeta").textContent = `當日集滿 ${target.target_points || step} 點解鎖 · 集點卡每日 00:00 自動重置`;
 
     const histWrap = $("#encHistoryWrap");
     if (allRewards.length > 1) {
@@ -669,12 +796,13 @@
       histWrap.classList.add("hidden");
     }
 
-    // 僅在已解鎖隱藏獎勵後，於收藏盒底部提供重溫入口（未達 40 點前完全隱藏）
+    // 僅在已解鎖隱藏獎勵後，於收藏盒底部提供重溫入口（連續 5 天達成前完全隱藏）
     const hiddenList = state.today?.unlocked_hidden_rewards || [];
     const secretWrap = $("#encSecretWrap");
     if (hiddenList.length > 0) {
+      const days = hiddenList[0].streak_days || hiddenList[0].milestone_points || 5;
       secretWrap.classList.remove("hidden");
-      secretWrap.innerHTML = `<button type="button" class="enc-secret-btn" id="reopenHiddenRewardBtn">🎁 重溫已解鎖的專屬許願券（${hiddenList[0].milestone_points} 點達成）</button>`;
+      secretWrap.innerHTML = `<button type="button" class="enc-secret-btn" id="reopenHiddenRewardBtn">🎁 重溫已解鎖的專屬許願券（連續 ${days} 天達成）</button>`;
       const reopenBtn = $("#reopenHiddenRewardBtn");
       if (reopenBtn) {
         reopenBtn.addEventListener("click", () => {
@@ -699,7 +827,8 @@
 
   function openHiddenRewardModal(reward) {
     if (!reward) return;
-    $("#hrPill").textContent = `✨ SECRET UNLOCKED · 累計 ${reward.milestone_points} 點達成 ✨`;
+    const days = reward.streak_days || reward.milestone_points || 5;
+    $("#hrPill").textContent = `✨ SECRET UNLOCKED · 連續 ${days} 天達成 ✨`;
     $("#hrTitle").textContent = reward.title;
     const noteHtml = escapeHtml(reward.note).replace(/❤️/g, '<span class="hr-heart-beat">❤️</span>');
     $("#hrNote").innerHTML = noteHtml;
@@ -759,25 +888,66 @@
     }
   }
 
+  const PHASE_META = {
+    before_work: { short: "🌅 上班前", badge: "🌅 上班前" },
+    during_work: { short: "💼 上班中", badge: "💼 上班中" },
+    after_work: { short: "🌙 下班後", badge: "🌙 下班後" },
+    continuous: { short: "☀️ 休息日", badge: "☀️ 休息日" },
+  };
+
+  function getKawaiiDropSvg(isDouble = false) {
+    const bodyFill = isDouble ? "#f59e0b" : "#0ea5e9";
+    const blushFill = isDouble ? "#fda4af" : "#fda4af";
+    return `
+      <svg class="cute-kawaii-svg" viewBox="0 0 48 48" aria-hidden="true">
+        <path d="M24 4 C24 4 9 20 9 31 C9 39.5 15.7 45 24 45 C32.3 45 39 39.5 39 31 C39 20 24 4 24 4 Z" fill="${bodyFill}"/>
+        <ellipse cx="18" cy="20" rx="2.6" ry="5" transform="rotate(-20 18 20)" fill="rgba(255,255,255,0.48)"/>
+        <circle cx="18.5" cy="30" r="2.2" fill="#0f172a"/>
+        <circle cx="29.5" cy="30" r="2.2" fill="#0f172a"/>
+        <circle cx="19.2" cy="29.3" r="0.75" fill="#ffffff"/>
+        <circle cx="30.2" cy="29.3" r="0.75" fill="#ffffff"/>
+        <ellipse cx="14.5" cy="33" rx="2.6" ry="1.5" fill="${blushFill}" opacity="0.85"/>
+        <ellipse cx="33.5" cy="33" rx="2.6" ry="1.5" fill="${blushFill}" opacity="0.85"/>
+        <path d="M20.5 34 Q24 37.2 27.5 34" fill="none" stroke="#0f172a" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+    `;
+  }
+
   function renderStampGrid() {
     const t = state.today;
     const grid = $("#stampCardGrid");
+    const countPill = $("#bookletStampCount");
+    const serialEl = $("#bookletSerialNo");
     if (!t) return;
 
+    if (serialEl) {
+      serialEl.textContent = `NO. ${t.date_str || getLocalDateStr(0)}`;
+    }
+    const totalCount = (t.slots || []).filter((s) => !s.is_blocked).length;
+    const stampedCount = (t.slots || []).filter((s) => s.stamped).length;
+    if (countPill) {
+      countPill.textContent = `已蓋 ${stampedCount} / ${totalCount} 格`;
+    }
+
     if (t.active_mode === "off") {
-      grid.innerHTML = `<div class="card empty-state" style="grid-column: 1 / -1;">今日設定為「休息日（不提醒）」。若今日需要開啟集點提醒，可在上方切換為「上班日」或「平日」。</div>`;
+      grid.innerHTML = `<div class="empty-state" style="grid-column: 1 / -1;">今日設定為「休息日（不提醒）」。若今日需要開啟集點提醒，可在上方切換為「上班日」或「平日」。</div>`;
       return;
     }
 
     if (!t.slots || t.slots.length === 0) {
-      grid.innerHTML = `<div class="card empty-state" style="grid-column: 1 / -1;">尚未設定排程時段，請前往「提醒排程」新增喝水時間。</div>`;
+      grid.innerHTML = `<div class="empty-state" style="grid-column: 1 / -1;">尚未設定排程時段，請前往「提醒排程」設定三大飲水時段。</div>`;
       return;
     }
 
     grid.innerHTML = t.slots
-      .map((slot) => {
+      .map((slot, idx) => {
+        const phase = t.active_mode === "weekday" ? "continuous" : slot.phase || "during_work";
+        const pMeta = PHASE_META[phase] || PHASE_META.during_work;
+        const isLast = idx === t.slots.length - 1;
+        const isArmed = state.armedStampSlotId === slot.id;
         const cls = [
-          "stamp-card",
+          "cute-stamp-node",
+          `phase-${phase}`,
           slot.stamped ? "is-stamped" : "",
           !slot.stamped && slot.is_double ? "is-double" : "",
           slot.is_blocked ? "is-blocked" : "",
@@ -785,26 +955,23 @@
           .filter(Boolean)
           .join(" ");
 
-        let badgeHtml = "";
-        if (slot.stamped) {
-          badgeHtml = `<span class="stamp-badge stamped">已集點 +${slot.stamp_log?.points || 1}</span>`;
-        } else if (slot.is_blocked) {
-          badgeHtml = `<span class="stamp-badge blocked">${slot.is_temp_deferred ? "今日順延" : "無法喝水"}</span>`;
-        } else if (slot.is_double) {
-          badgeHtml = `<span class="stamp-badge double">⚡ 雙倍補水 ×${slot.multiplier}</span>`;
-        }
+        const phasePillHtml = slot.is_double && !slot.stamped
+          ? `<span class="cute-phase-pill double">⚡ 雙倍×${slot.multiplier}</span>`
+          : `<span class="cute-phase-pill ${phase}">${pMeta.short}</span>`;
 
         let bodyHtml = "";
         if (slot.is_blocked) {
           bodyHtml = `
-            <div class="stamp-ml-detail">
-              此時段標記為無法喝水（原 ${slot.base_ml} ml），水量已自動併入下一個可喝水時段進行雙倍補水。
+            <div class="cute-time-ml">
+              <span class="cute-time">${escapeHtml(slot.time_str)}</span>
+              <span class="cute-ml">順延</span>
             </div>
+            <div class="cute-slot-sub">原 ${slot.base_ml}ml 已併入下格雙倍補水</div>
             <div class="stamp-actions">
               ${
                 slot.is_temp_deferred
-                  ? `<button class="btn btn-outline btn-sm" data-action="undefer" data-slot-id="${slot.id}">↩ 恢復此時段喝水</button>`
-                  : `<span class="stamp-ml-detail">（固定受限時段，可於「提醒排程」調整）</span>`
+                  ? `<button class="btn btn-outline btn-sm" data-action="undefer" data-slot-id="${slot.id}">↩ 恢復</button>`
+                  : `<span class="cute-slot-sub">（固定受限）</span>`
               }
             </div>
           `;
@@ -817,62 +984,63 @@
               <div class="stamp-fx-ring ${doubleSealCls}"></div>
               <span class="stamp-fx-particle p1">💧</span>
               <span class="stamp-fx-particle p2">✨</span>
-              <span class="stamp-fx-particle p3">💧</span>
+              <span class="stamp-fx-particle p3">💖</span>
               <span class="stamp-fx-particle p4">✨</span>
               <span class="stamp-fx-particle p5">+${lg.points}點</span>
               <span class="stamp-fx-particle p6">💧</span>
             `
             : "";
           bodyHtml = `
-            <div class="stamp-ml-row">
-              <span class="stamp-ml-num">${formatNumber(lg.amount_ml)}</span>
-              <span class="stamp-ml-detail">ml ${lg.is_double ? `(雙倍補水 ×${lg.multiplier})` : ""}</span>
+            <div class="cute-time-ml">
+              <span class="cute-time">${escapeHtml(slot.time_str)}</span>
+              <span class="cute-ml">${formatNumber(lg.amount_ml)}ml</span>
             </div>
             <div class="stamped-seal-stage">
               ${fxHtml}
               <div class="stamped-ink-seal ${doubleSealCls} ${isJust ? "just-stamped" : ""}">
                 <span class="seal-check-icon">${lg.is_double ? "⚡✓" : "💧✓"}</span>
-                <span class="seal-main-label">已蓋章</span>
+                <span class="seal-main-label">已喝完</span>
                 <span class="seal-time-label">${escapeHtml(lg.time_str)}</span>
               </div>
-              <div class="seal-sub-caption">永久保存 · 已獲得 +${lg.points} 點</div>
+              <div class="seal-sub-caption">已集 +${lg.points} 點 · ${escapeHtml(slot.label || "")}</div>
             </div>
           `;
         } else {
-          const detailText = slot.is_double
-            ? `原 ${slot.base_ml} ml + 順延 ${slot.carried_ml} ml（來自 ${slot.carried_from.join("、")}）${slot.trailing_note ? " · " + slot.trailing_note : ""}`
-            : "建議單次喝水量";
           bodyHtml = `
-            <div>
-              <div class="stamp-ml-row">
-                <span class="stamp-ml-num">${formatNumber(slot.effective_ml)}</span>
-                <span class="stamp-ml-detail">ml</span>
-              </div>
-              <div class="stamp-ml-detail">${escapeHtml(detailText)}</div>
+            <div class="cute-time-ml">
+              <span class="cute-time">${escapeHtml(slot.time_str)}</span>
+              <span class="cute-ml">${formatNumber(slot.effective_ml)}ml</span>
             </div>
+            <div class="cute-slot-sub">${escapeHtml(slot.label || "定時喝水")}${slot.is_double ? `（含順延+${slot.carried_ml}ml）` : ""}</div>
+            ${isLast ? `<span class="cute-goal-flag">🏁 22:00前達標</span>` : ""}
             <div class="stamp-actions">
               <div class="stamp-circle-wrap">
-                <button type="button" class="stamp-circle-btn ${slot.is_double ? "is-double" : ""}" data-action="stamp" data-slot-id="${slot.id}" aria-label="蓋章喝水">
-                  <span class="stamp-btn-emblem">${slot.is_double ? "⚡" : "💧"}</span>
-                  <span class="stamp-btn-text">${slot.is_double ? "雙倍蓋章" : "點我蓋章"}</span>
-                  <span class="stamp-btn-pts">+${slot.is_double ? slot.multiplier : 1} 點</span>
+                <button type="button" class="stamp-circle-btn ${slot.is_double ? "is-double" : ""} ${isArmed ? "confirm-armed" : ""}" data-action="stamp" data-slot-id="${slot.id}" aria-label="連按兩次蓋章喝水">
+                  ${
+                    isArmed
+                      ? `<span class="stamp-armed-icon">👆</span>
+                         <span class="stamp-btn-text">再按一次</span>
+                         <span class="stamp-btn-pts">確認蓋章</span>`
+                      : `${getKawaiiDropSvg(slot.is_double)}
+                         <span class="stamp-btn-text">${slot.is_double ? "雙倍蓋章" : "點我蓋章"}</span>
+                         <span class="stamp-btn-pts">連按2次 · +${slot.is_double ? slot.multiplier : 1}點</span>`
+                  }
                 </button>
               </div>
               <button class="btn-defer-subtle" data-action="defer" data-slot-id="${slot.id}">
-                ⏸ 此時段無法喝（順延至下次雙倍）
+                ⏸ 無法喝(順延雙倍)
               </button>
             </div>
           `;
         }
 
+        const stepStr = String(idx + 1).padStart(2, "0");
         return `
           <article class="${cls}">
-            <div class="stamp-top">
-              <div>
-                <div class="stamp-time">${escapeHtml(slot.time_str)}</div>
-                <div class="stamp-label">${escapeHtml(slot.label || "定時喝水")}</div>
-              </div>
-              ${badgeHtml}
+            ${!isLast ? `<span class="cute-trail-connector ${slot.stamped ? "done" : ""}" aria-hidden="true">➜</span>` : ""}
+            <div class="cute-node-head">
+              <span class="cute-step-num">${slot.stamped ? "✓" : stepStr}</span>
+              ${phasePillHtml}
             </div>
             ${bodyHtml}
           </article>
@@ -931,22 +1099,165 @@
     return out;
   }
 
+  function getDraftPhaseConfigFromUI() {
+    if (state.schedEditMode === "weekday") {
+      return {
+        continuous: true,
+        start_time: $("#restStartTime").value || "09:00",
+        end_time: $("#restEndTime").value || "22:00",
+        amount_ml: parseInt($("#restAmountMl").value, 10) || 350,
+      };
+    }
+    return {
+      before_work: {
+        enabled: true,
+        start_time: $("#phBeforeStart").value || "07:30",
+        end_time: $("#phBeforeEnd").value || "09:00",
+        interval_min: parseInt($("#phBeforeInterval").value, 10) || 45,
+        amount_ml: parseInt($("#phBeforeMl").value, 10) || 400,
+      },
+      during_work: {
+        enabled: true,
+        start_time: $("#phDuringStart").value || "09:00",
+        end_time: $("#phDuringEnd").value || "18:00",
+        interval_min: parseInt($("#phDuringInterval").value, 10) || 90,
+        amount_ml: parseInt($("#phDuringMl").value, 10) || 200,
+      },
+      after_work: {
+        enabled: true,
+        start_time: $("#phAfterStart").value || "18:00",
+        end_time: $("#phAfterEnd").value || "22:00",
+        amount_ml: parseInt($("#phAfterMl").value, 10) || 350,
+      },
+    };
+  }
+
+  function updatePhaseLivePreview() {
+    const goal = Number(state.settings?.daily_goal_ml || 3000);
+
+    // 休息日：連續不分段即時試算
+    if (state.schedEditMode === "weekday") {
+      if (!$("#restStartTime")) return;
+      const sM = hhmmToMin($("#restStartTime").value || "09:00");
+      const eM = Math.max(sM + 60, hhmmToMin($("#restEndTime").value || "22:00"));
+      const cup = Math.max(50, parseInt($("#restAmountMl").value, 10) || 350);
+      const win = eM - sM;
+      let count = Math.max(2, Math.min(14, Math.round(goal / cup)));
+      count = Math.min(count, Math.max(2, Math.floor(win / 30) + 1));
+      const avgMin = count > 1 ? Math.round(win / (count - 1)) : 0;
+      const perMl = Math.max(50, Math.round(goal / count / 10) * 10);
+
+      $("#restPreviewBadge").textContent = `連續 ${count} 次 · 每約 ${avgMin} 分`;
+      $("#phaseAutoSummaryText").innerHTML =
+        `☀️ <strong>休息日連續不分段預覽（目標 ${formatNumber(goal)} ml）</strong>：從 ${$("#restStartTime").value || "09:00"} 至 ${$("#restEndTime").value || "22:00"} 連續安排 <strong>${count} 格</strong>集點（平均每 ${avgMin} 分鐘喝約 ${perMl} ml，合計 ${formatNumber(goal)} ml）。`;
+      return;
+    }
+
+    if (!$("#phBeforeStart")) return;
+    const cfg = getDraftPhaseConfigFromUI();
+
+    // 1. 上班前
+    const bStart = hhmmToMin(cfg.before_work.start_time);
+    const bEnd = hhmmToMin(cfg.before_work.end_time);
+    const bIv = Math.max(15, cfg.before_work.interval_min);
+    let bCount = 0;
+    let lastT = -999;
+    if (bEnd > bStart) {
+      for (let t = bStart; t < bEnd && bCount < 6; t += bIv) {
+        bCount++;
+        lastT = t;
+      }
+    }
+    const bMl = bCount * cfg.before_work.amount_ml;
+
+    // 2. 上班中
+    const dStart = hhmmToMin(cfg.during_work.start_time);
+    const dEnd = hhmmToMin(cfg.during_work.end_time);
+    const dIv = Math.max(20, cfg.during_work.interval_min);
+    let dCount = 0;
+    if (dEnd > dStart) {
+      const firstD = dStart > lastT ? dStart : Math.min(dEnd - 1, lastT + 20);
+      for (let t = firstD; t < dEnd && dCount < 10; t += dIv) dCount++;
+    }
+    const dMl = dCount * cfg.during_work.amount_ml;
+
+    // 3. 下班後（自動平均剩餘時間與剩餘應喝水量）
+    const aStart = hhmmToMin(cfg.after_work.start_time);
+    const aEnd = hhmmToMin(cfg.after_work.end_time);
+    const remMl = Math.max(0, goal - bMl - dMl);
+    const win = Math.max(0, aEnd - aStart);
+    let aCount = 0;
+    let aAvgMin = 0;
+    if (remMl > 0 && win > 0) {
+      aCount = Math.max(1, Math.min(8, Math.round(remMl / Math.max(50, cfg.after_work.amount_ml))));
+      aCount = Math.min(aCount, Math.max(1, Math.floor(win / 25) + 1));
+      aAvgMin = aCount > 1 ? Math.round(win / (aCount - 1)) : 0;
+    }
+
+    $("#phasePreviewBefore").textContent = `${bCount} 次 · ${formatNumber(bMl)} ml`;
+    $("#phasePreviewDuring").textContent = `${dCount} 次 · ${formatNumber(dMl)} ml`;
+    $("#phasePreviewAfter").textContent =
+      remMl > 0
+        ? `剩餘 ${formatNumber(remMl)} ml · ${aCount} 次`
+        : "前兩段已達標 ✓";
+
+    const total = bMl + dMl + remMl;
+    const afterDesc =
+      remMl > 0 && aCount > 0
+        ? `下班後自動補完 <strong>${formatNumber(remMl)} ml</strong>（${aCount} 次${aAvgMin > 0 ? `，平均每 ${aAvgMin} 分鐘` : ""}，${cfg.after_work.end_time} 前喝完）`
+        : `前兩段已達每日目標（${formatNumber(bMl + dMl)} ml）`;
+
+    $("#phaseAutoSummaryText").innerHTML =
+      `📊 <strong>智慧分配預覽（目標 ${formatNumber(goal)} ml）</strong>：上班前 ${formatNumber(bMl)} ml ＋ 上班中 ${formatNumber(dMl)} ml ＋ ${afterDesc}，共 <strong>${bCount + dCount + aCount} 格</strong>集點（合計 ${formatNumber(total)} ml）。`;
+  }
+
   function loadScheduleEditor(mode) {
     state.schedEditMode = mode;
     $$(".seg-tab").forEach((b) => b.classList.toggle("active", b.dataset.schedMode === mode));
     $("#workdayDoubleHint").classList.toggle("hidden", mode !== "workday");
 
-    const s = state.settings;
-    if (s) {
-      $("#schedStartTime").value = s[`${mode}_start_time`] || (mode === "workday" ? "08:30" : "09:30");
-      $("#schedIntervalMin").value = s[`${mode}_interval_min`] || 60;
-      $("#schedSlotCount").value = s[`${mode}_slot_count`] || 8;
+    const isRest = mode === "weekday";
+    $("#workdayPhasePanel")?.classList.toggle("hidden", isRest);
+    $("#restdayContinuousPanel")?.classList.toggle("hidden", !isRest);
+
+    const pc = state.settings?.phase_config?.[mode] || {};
+    if (isRest) {
+      if ($("#restStartTime")) {
+        $("#restStartTime").value = pc.start_time || "09:00";
+        $("#restEndTime").value = pc.end_time || "22:00";
+        $("#restAmountMl").value = pc.amount_ml || 350;
+      }
+      if ($("#applyPhaseScheduleBtn")) {
+        $("#applyPhaseScheduleBtn").textContent = "✨ 套用休息日連續不分段排程";
+      }
+    } else {
+      const bw = pc.before_work || { start_time: "07:30", end_time: "09:00", interval_min: 45, amount_ml: 400 };
+      const dw = pc.during_work || { start_time: "09:00", end_time: "18:00", interval_min: 90, amount_ml: 200 };
+      const aw = pc.after_work || { start_time: "18:00", end_time: "22:00", amount_ml: 350 };
+      if ($("#phBeforeStart")) {
+        $("#phBeforeStart").value = bw.start_time;
+        $("#phBeforeEnd").value = bw.end_time;
+        $("#phBeforeInterval").value = bw.interval_min;
+        $("#phBeforeMl").value = bw.amount_ml;
+        $("#phDuringStart").value = dw.start_time;
+        $("#phDuringEnd").value = dw.end_time;
+        $("#phDuringInterval").value = dw.interval_min;
+        $("#phDuringMl").value = dw.amount_ml;
+        $("#phAfterStart").value = aw.start_time;
+        $("#phAfterEnd").value = aw.end_time;
+        $("#phAfterMl").value = aw.amount_ml;
+      }
+      if ($("#applyPhaseScheduleBtn")) {
+        $("#applyPhaseScheduleBtn").textContent = "✨ 套用上班日三段並自動平均剩餘時間";
+      }
     }
+    updatePhaseLivePreview();
 
     state.editingSlots = (state.schedules[mode] || []).map((sl) => ({
       time_str: sl.time_str,
       base_ml: sl.base_ml,
       label: sl.label,
+      phase: isRest ? "continuous" : sl.phase || "during_work",
       cannot_drink: !!sl.cannot_drink,
     }));
     renderScheduleEditorList();
@@ -962,6 +1273,7 @@
     list.innerHTML = preview
       .map((s) => {
         const idx = s._idx;
+        const ph = s.phase || "during_work";
         const rowCls = ["sched-row", s.cannot_drink ? "is-blocked" : "", s.is_double ? "is-double" : ""]
           .filter(Boolean)
           .join(" ");
@@ -976,7 +1288,18 @@
           <div class="${rowCls}" data-edit-idx="${idx}">
             <input type="time" class="sched-input-time" value="${escapeHtml(s.time_str)}" aria-label="提醒時間" />
             <input type="number" class="sched-input-ml" min="50" max="2000" step="10" value="${s.base_ml}" aria-label="基礎水量" />
-            <input type="text" class="sched-input-label" value="${escapeHtml(s.label)}" placeholder="時段備註" aria-label="時段備註" />
+            <div style="display:flex; gap:6px; min-width:0;">
+              ${
+                state.schedEditMode === "weekday"
+                  ? `<span class="cute-phase-pill continuous" style="align-self:center; flex-shrink:0;">☀️ 連續</span>`
+                  : `<select class="sched-phase-select" style="width:112px; flex-shrink:0;" aria-label="所屬時段">
+                       <option value="before_work" ${ph === "before_work" ? "selected" : ""}>🌅 上班前</option>
+                       <option value="during_work" ${ph === "during_work" ? "selected" : ""}>💼 上班中</option>
+                       <option value="after_work" ${ph === "after_work" ? "selected" : ""}>🌙 下班後</option>
+                     </select>`
+              }
+              <input type="text" class="sched-input-label" value="${escapeHtml(s.label)}" placeholder="時段備註" aria-label="時段備註" />
+            </div>
             ${tagHtml}
             <div class="sched-row-actions">
               <label class="cannot-toggle" title="開啟後此時段不提醒，水量併入下一時段雙倍補水">
@@ -1529,7 +1852,7 @@
       state.notifiedSlots.clear();
       try {
         await loadBootstrapAndShowApp();
-        showToast("🌅 新的一天開始囉！今日集點卡已自動重置為 0 / 8 點", "info");
+        showToast("🌅 新的一天開始囉！今日集點卡已自動重置", "info");
       } catch {
         // 網路暫時中斷則下次重試
       }
@@ -1674,27 +1997,44 @@
       btn.addEventListener("click", () => switchTab(btn.dataset.tab));
     });
 
-    // 初次體重與排程引導
+    // 初次體重與三大時段排程引導
     $("#obWeightKg").addEventListener("input", updateOnboardingGoalPreview);
     $("#onboardingForm").addEventListener("submit", async (e) => {
       e.preventDefault();
       try {
+        const workPhase = {
+          before_work: {
+            enabled: true,
+            start_time: $("#obBeforeStart").value,
+            end_time: $("#obBeforeEnd").value,
+            interval_min: parseInt($("#obBeforeInterval").value, 10) || 45,
+            amount_ml: parseInt($("#obBeforeMl").value, 10) || 400,
+          },
+          during_work: {
+            enabled: true,
+            start_time: $("#obDuringStart").value,
+            end_time: $("#obDuringEnd").value,
+            interval_min: parseInt($("#obDuringInterval").value, 10) || 90,
+            amount_ml: parseInt($("#obDuringMl").value, 10) || 200,
+          },
+          after_work: {
+            enabled: true,
+            start_time: $("#obAfterStart").value,
+            end_time: $("#obAfterEnd").value,
+            amount_ml: parseInt($("#obAfterMl").value, 10) || 350,
+          },
+        };
         await api("/api/onboarding", {
           method: "POST",
           body: {
             weight_kg: parseFloat($("#obWeightKg").value),
             use_weight_formula: true,
-            workday_start_time: $("#obWorkStart").value,
-            workday_interval_min: parseInt($("#obWorkInterval").value, 10),
-            workday_slot_count: parseInt($("#obWorkCount").value, 10),
-            weekday_start_time: $("#obWeekStart").value,
-            weekday_interval_min: parseInt($("#obWeekInterval").value, 10),
-            weekday_slot_count: parseInt($("#obWeekCount").value, 10),
+            phase_config: { workday: workPhase },
           },
         });
         $("#onboardingModal").classList.add("hidden");
         playWaterDropSound(false);
-        showToast("專屬集點卡與每日喝水目標已建立！", "success");
+        showToast("三大時段排程與可愛連續集點卡已建立！", "success");
         await loadBootstrapAndShowApp();
       } catch (err) {
         showToast(err.message, "error");
@@ -1720,7 +2060,15 @@
       });
     });
 
-    // 集點卡格子操作（蓋章 / 順延雙倍 / 恢復）
+    // 集點卡格子操作（連續按兩次防誤觸蓋章 / 順延雙倍 / 恢復）
+    const clearArmedStamp = () => {
+      if (state.armedStampTimer) {
+        clearTimeout(state.armedStampTimer);
+        state.armedStampTimer = null;
+      }
+      state.armedStampSlotId = null;
+    };
+
     $("#stampCardGrid").addEventListener("click", async (e) => {
       const btn = e.target.closest("button[data-action]");
       if (!btn) return;
@@ -1729,7 +2077,26 @@
 
       try {
         if (action === "stamp") {
-          const slot = state.today.slots.find((s) => s.id === slotId);
+          // 防誤觸：第 1 下進入 2.5 秒亮環確認狀態，第 2 下才真正送出蓋章
+          if (state.armedStampSlotId !== slotId) {
+            clearArmedStamp();
+            state.armedStampSlotId = slotId;
+            renderStampGrid();
+            state.armedStampTimer = setTimeout(() => {
+              if (state.armedStampSlotId === slotId) {
+                state.armedStampSlotId = null;
+                state.armedStampTimer = null;
+                renderStampGrid();
+              }
+            }, 2500);
+            return;
+          }
+
+          clearArmedStamp();
+          const prevSlots = state.today.slots || [];
+          const slotIndex = prevSlots.findIndex((s) => s.id === slotId);
+          const slot = prevSlots[slotIndex];
+          const isLastCupSlot = slotIndex >= 0 && slotIndex === prevSlots.length - 1;
           const res = await api("/api/stamps", {
             method: "POST",
             body: { date_str: getLocalDateStr(0), slot_id: slotId },
@@ -1742,14 +2109,25 @@
           setTimeout(() => {
             if (state.justStampedSlotId === slotId) state.justStampedSlotId = null;
           }, 950);
+
+          // 點擊最後一杯（或蓋完今日最後一格）觸發輕盈撒花小動畫！
+          const remainingUnstamped = (state.today.slots || []).filter((s) => !s.is_blocked && !s.stamped).length;
+          if ((isLastCupSlot || remainingUnstamped === 0) && !res.unlocked_hidden_reward) {
+            launchMiniConfetti();
+            playMilestoneChime();
+          }
+
           showToast(
-            slot?.is_double
+            isLastCupSlot || remainingUnstamped === 0
+              ? `🎉 太棒了！今日最後一杯喝水完成（${slot?.effective_ml || 0} ml）！`
+              : slot?.is_double
               ? `⚡ 雙倍補水完成！已蓋章 +${slot.multiplier} 點（${slot.effective_ml} ml）`
               : `💧 蓋章成功！已記錄 ${slot?.effective_ml || 0} ml（永久保存）`,
             "success"
           );
-          handleUnlockPopups(res, 480);
+          handleUnlockPopups(res, 560);
         } else if (action === "defer" || action === "undefer") {
+          clearArmedStamp();
           const res = await api("/api/day/defer", {
             method: "POST",
             body: { date_str: getLocalDateStr(0), slot_id: slotId, defer: action === "defer" },
@@ -1764,6 +2142,7 @@
           );
         }
       } catch (err) {
+        clearArmedStamp();
         showToast(err.message, "error");
       }
     });
@@ -1796,34 +2175,6 @@
         showToast(err.message, "error");
         hideReminderBanner();
       }
-    });
-
-    // 額外補水快捷鍵
-    $$("[data-quick-ml]").forEach((btn) => {
-      btn.addEventListener("click", async () => {
-        const ml = parseInt(btn.dataset.quickMl, 10);
-        try {
-          const res = await api("/api/logs", {
-            method: "POST",
-            body: {
-              date_str: getLocalDateStr(0),
-              time_str: getNowHHMM(),
-              amount_ml: ml,
-              points: 1,
-              source: "extra",
-              note: `額外補水 +${ml}ml`,
-            },
-          });
-          state.today = res.today;
-          state.history = res.history;
-          playWaterDropSound(false);
-          renderTodayCard();
-          showToast(`💧 已加記額外補水 ${ml} ml (+1 點)`, "success");
-          handleUnlockPopups(res, 380);
-        } catch (err) {
-          showToast(err.message, "error");
-        }
-      });
     });
 
     // 回到分頁時若已跨日則立即自動重置今日集點卡
@@ -1982,14 +2333,13 @@
       }
     });
 
-    // 每週提醒日切換
+    // 每週提醒日切換（上班日 ↔ 休息日）
     $("#weeklyModesGrid").addEventListener("click", async (e) => {
       const btn = e.target.closest("[data-weekday-key]");
       if (!btn) return;
       const key = btn.dataset.weekdayKey;
-      const order = ["workday", "weekday", "off"];
       const cur = state.settings.weekly_modes[key] || "workday";
-      const next = order[(order.indexOf(cur) + 1) % order.length];
+      const next = cur === "workday" ? "weekday" : "workday";
       const updated = { ...state.settings.weekly_modes, [key]: next };
 
       try {
@@ -2013,42 +2363,41 @@
       btn.addEventListener("click", () => loadScheduleEditor(btn.dataset.schedMode));
     });
 
-    // 變更開始時間順移現有時段
-    $("#shiftStartTimeBtn").addEventListener("click", async () => {
-      try {
-        const res = await api("/api/schedules/shift-start", {
-          method: "POST",
-          body: { mode: state.schedEditMode, start_time: $("#schedStartTime").value },
-        });
-        state.settings = res.settings;
-        state.schedules[state.schedEditMode] = res.slots;
-        state.today = await api(`/api/day?date=${encodeURIComponent(getLocalDateStr(0))}`);
-        loadScheduleEditor(state.schedEditMode);
-        renderTodayCard();
-        showToast("已依新的開始喝水時間自動順移所有時段！", "success");
-      } catch (err) {
-        showToast(err.message, "error");
-      }
+    // 上班日三段 ＆ 休息日連續即時試算與套用
+    [
+      "#phBeforeStart",
+      "#phBeforeEnd",
+      "#phBeforeInterval",
+      "#phBeforeMl",
+      "#phDuringStart",
+      "#phDuringEnd",
+      "#phDuringInterval",
+      "#phDuringMl",
+      "#phAfterStart",
+      "#phAfterEnd",
+      "#phAfterMl",
+      "#restStartTime",
+      "#restEndTime",
+      "#restAmountMl",
+    ].forEach((sel) => {
+      const el = $(sel);
+      if (el) el.addEventListener("input", updatePhaseLivePreview);
     });
 
-    // 重新套用排程
-    $("#regenerateScheduleBtn").addEventListener("click", async () => {
+    $("#applyPhaseScheduleBtn").addEventListener("click", async () => {
       try {
-        const res = await api("/api/schedules/regenerate", {
+        const phaseCfg = getDraftPhaseConfigFromUI();
+        const res = await api("/api/schedules/apply-phases", {
           method: "POST",
-          body: {
-            mode: state.schedEditMode,
-            start_time: $("#schedStartTime").value,
-            interval_min: parseInt($("#schedIntervalMin").value, 10),
-            slot_count: parseInt($("#schedSlotCount").value, 10),
-          },
+          body: { mode: state.schedEditMode, phase_config: phaseCfg },
         });
         state.settings = res.settings;
         state.schedules[state.schedEditMode] = res.slots;
-        state.today = await api(`/api/day?date=${encodeURIComponent(getLocalDateStr(0))}`);
+        state.today = res.today || (await api(`/api/day?date=${encodeURIComponent(getLocalDateStr(0))}`));
         loadScheduleEditor(state.schedEditMode);
         renderTodayCard();
-        showToast("已重新套用排程並均分每日喝水量！", "success");
+        playWaterDropSound(false);
+        showToast("✨ 已套用三大時段並自動平均 22:00 前剩餘喝水時間！", "success");
       } catch (err) {
         showToast(err.message, "error");
       }
@@ -2064,6 +2413,7 @@
 
       if (e.target.classList.contains("sched-input-time")) item.time_str = e.target.value;
       if (e.target.classList.contains("sched-input-ml")) item.base_ml = parseInt(e.target.value, 10) || 200;
+      if (e.target.classList.contains("sched-phase-select")) item.phase = e.target.value;
       if (e.target.classList.contains("sched-input-label")) item.label = e.target.value;
       if (e.target.classList.contains("sched-input-cannot")) item.cannot_drink = e.target.checked;
       renderScheduleEditorList();
@@ -2091,6 +2441,7 @@
         time_str: `${hh}:${mm}`,
         base_ml: 250,
         label: `第 ${state.editingSlots.length + 1} 次喝水`,
+        phase: "during_work",
         cannot_drink: false,
       });
       renderScheduleEditorList();

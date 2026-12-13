@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=9" />
+  <link rel="stylesheet" href="./styles.css?v=14" />
 </head>
 <body>
   <!-- 頂部即時喝水提醒橫幅 -->
@@ -204,8 +204,7 @@
                 </div>
                 <div class="mode-switcher" aria-label="切換今日模式">
                   <button class="mode-chip" data-day-mode="workday">上班日</button>
-                  <button class="mode-chip" data-day-mode="weekday">平日</button>
-                  <button class="mode-chip" data-day-mode="off">休息</button>
+                  <button class="mode-chip" data-day-mode="weekday">休息日</button>
                 </div>
               </div>
 
@@ -216,7 +215,7 @@
                 </div>
                 <div class="stat-mini">
                   <span class="stat-mini-label">今日集點（每日重置）</span>
-                  <strong class="stat-mini-val accent-sky" id="statTodayPoints">0 / 8 點</strong>
+                  <strong class="stat-mini-val accent-sky" id="statTodayPoints">0 / 0 點</strong>
                 </div>
                 <div class="stat-mini">
                   <span class="stat-mini-label">累計總點數</span>
@@ -234,13 +233,13 @@
                 <span id="nextReminderText">正在計算下一次提醒時間...</span>
               </div>
 
-              <!-- 集滿 8 點鼓勵進度條（每日重置） -->
+              <!-- 每天集滿點數領鼓勵進度條（每日重置） -->
               <div class="milestone-bar" id="milestoneBar">
                 <div class="milestone-bar-top">
                   <div class="milestone-dots-wrap">
-                    <span class="milestone-label">🎁 今日集滿 8 點領鼓勵：</span>
-                    <div class="milestone-dots" id="milestoneDots" aria-label="今日8點進度"></div>
-                    <span class="milestone-progress-text" id="milestoneProgressText">0 / 8 點</span>
+                    <span class="milestone-label">🎁 每天集滿點數領鼓勵：</span>
+                    <div class="milestone-dots" id="milestoneDots" aria-label="今日集點進度"></div>
+                    <span class="milestone-progress-text" id="milestoneProgressText">0 / 0 點</span>
                   </div>
                   <button type="button" id="openEncouragementWallBtn" class="milestone-view-btn hidden">
                     💌 查看鼓勵小語
@@ -251,24 +250,42 @@
             </div>
           </div>
 
-          <!-- 今日集點卡格線（已上移至頂部進度卡正下方） -->
-          <div class="section-head">
-            <div>
-              <h3>今日提醒時段集點格（每日 00:00 自動重置）</h3>
-              <p class="section-desc">點擊圓形水滴圖章即可蓋章集點，每日集滿 8 點解鎖一句鼓勵語；跨日後集點卡自動歸零，過往喝水紀錄皆永久保存於「喝水紀錄」。</p>
+          <!-- 可愛傳統紙本集點卡（米黃厚磅紙卡 × 復古印刷虛線格 × 朱紅橡皮圓章） -->
+          <div class="cute-stamp-booklet">
+            <div class="booklet-notch booklet-notch-left" aria-hidden="true"></div>
+            <div class="booklet-notch booklet-notch-right" aria-hidden="true"></div>
+            <span class="paper-corner pc-tl" aria-hidden="true">✿</span>
+            <span class="paper-corner pc-tr" aria-hidden="true">✿</span>
+            <span class="paper-corner pc-bl" aria-hidden="true">✿</span>
+            <span class="paper-corner pc-br" aria-hidden="true">✿</span>
+
+            <div class="booklet-header">
+              <div class="booklet-title-row">
+                <div class="paper-title-group">
+                  <span class="booklet-ribbon">💧 水滴集點卡</span>
+                  <span class="paper-stamp-sub">STAMP CARD</span>
+                </div>
+                <div class="paper-meta-right">
+                  <span class="paper-serial-no" id="bookletSerialNo">NO. ----</span>
+                  <span class="booklet-count-pill" id="bookletStampCount">已蓋 0 / 0 格</span>
+                </div>
+              </div>
+              <div class="booklet-legend" id="bookletLegend">
+                <span class="phase-dot before_work">🌅 上班前</span>
+                <span class="phase-dot during_work">💼 上班中（少喝防頻尿）</span>
+                <span class="phase-dot after_work">🌙 下班後（22:00前喝完）</span>
+              </div>
+            </div>
+
+            <div id="stampCardGrid" class="cute-trail-grid"></div>
+
+            <div class="booklet-footer-note">
+              ♥ 連按兩次圓形蓋章處即可蓋章（防誤觸）· 每日 00:00 自動換新卡 · 集滿今日全部格數送暖心鼓勵 ♥
             </div>
           </div>
-          <div id="stampCardGrid" class="stamp-grid"></div>
 
-          <!-- 今日快速加記 & 補登入口 -->
-          <div class="quick-bar">
-            <div class="quick-bar-left">
-              <span class="quick-label">額外補水：</span>
-              <button class="btn-chip" data-quick-ml="150">+150ml</button>
-              <button class="btn-chip" data-quick-ml="250">+250ml</button>
-              <button class="btn-chip" data-quick-ml="350">+350ml</button>
-              <button class="btn-chip" data-quick-ml="500">+500ml</button>
-            </div>
+          <!-- 補登先前喝水入口（已取消額外補水快捷鈕） -->
+          <div class="quick-bar quick-bar-center">
             <button id="openBackfillFromCardBtn" class="btn btn-soft-primary btn-sm">
               ＋ 補記先前喝水資訊
             </button>
@@ -278,61 +295,153 @@
         <!-- ==================== 分頁 2：提醒排程 ==================== -->
         <section id="tab-schedule" class="tab-panel">
           <div class="page-head">
-            <h2>提醒日子與排程設定</h2>
-            <p>分別設定每週哪幾天為「上班日」或「平日」，並自訂各自的開始喝水時間與上班日「無法喝水（下時段雙倍補水）」時段。</p>
+            <h2>上班日三段 ＆ 休息日連續排程設定</h2>
+            <p>上班日分為「上班前 / 上班中（少喝防頻尿） / 下班後（22:00 前自動均分）」，休息日則採連續不分段輕鬆平均補水！</p>
           </div>
 
           <!-- 每週提醒日卡片 -->
           <div class="card">
             <div class="card-title-row">
               <h3>每週提醒日分配</h3>
-              <span class="hint-text">點擊星期即可循環切換：上班日 → 平日 → 不提醒</span>
+              <span class="hint-text">點擊星期即可切換：上班日 ↔ 休息日</span>
             </div>
             <div id="weeklyModesGrid" class="weekly-grid"></div>
           </div>
 
-          <!-- 上班日 / 平日排程編輯卡 -->
+          <!-- 上班日 / 休息日 智慧排程卡 -->
           <div class="card">
             <div class="seg-tabs">
-              <button class="seg-tab active" data-sched-mode="workday">💼 上班日排程</button>
-              <button class="seg-tab" data-sched-mode="weekday">☀️ 平日（休假）排程</button>
+              <button class="seg-tab active" data-sched-mode="workday">💼 上班日（三段模式）</button>
+              <button class="seg-tab" data-sched-mode="weekday">☀️ 休息日（連續不分段）</button>
             </div>
 
-            <div class="schedule-controls">
-              <div class="ctrl-item">
-                <label for="schedStartTime">開始喝水時間</label>
-                <div class="inline-action">
-                  <input id="schedStartTime" type="time" value="08:30" />
-                  <button id="shiftStartTimeBtn" class="btn btn-outline btn-sm" title="保留間隔，將現有時段整體順移">順移時段</button>
+            <!-- 上班日：三大飲水時段設定卡片 -->
+            <div id="workdayPhasePanel" class="phase-cards-grid">
+              <!-- 1. 上班前 -->
+              <div class="phase-card before_work">
+                <div class="phase-card-head">
+                  <span class="phase-title">🌅 上班前</span>
+                  <span class="phase-subtotal" id="phasePreviewBefore">--</span>
+                </div>
+                <p class="phase-hint">起床先補好基底水，喚醒一日代謝</p>
+                <div class="form-grid-2">
+                  <div class="form-group">
+                    <label for="phBeforeStart">開始時間</label>
+                    <input id="phBeforeStart" type="time" value="07:30" />
+                  </div>
+                  <div class="form-group">
+                    <label for="phBeforeEnd">結束時間</label>
+                    <input id="phBeforeEnd" type="time" value="09:00" />
+                  </div>
+                </div>
+                <div class="form-grid-2">
+                  <div class="form-group">
+                    <label for="phBeforeInterval">喝水頻率（分）</label>
+                    <input id="phBeforeInterval" type="number" min="15" max="180" step="15" value="45" />
+                  </div>
+                  <div class="form-group">
+                    <label for="phBeforeMl">單次喝水量（ml）</label>
+                    <input id="phBeforeMl" type="number" min="50" max="1000" step="50" value="400" />
+                  </div>
                 </div>
               </div>
-              <div class="ctrl-item">
-                <label for="schedIntervalMin">提醒間隔（分鐘）</label>
-                <input id="schedIntervalMin" type="number" min="15" max="360" step="15" value="60" />
+
+              <!-- 2. 上班中 -->
+              <div class="phase-card during_work">
+                <div class="phase-card-head">
+                  <span class="phase-title">💼 上班中</span>
+                  <span class="phase-subtotal" id="phasePreviewDuring">--</span>
+                </div>
+                <p class="phase-hint">怕頻尿影響工作，可設定較少單次水量小口補水</p>
+                <div class="form-grid-2">
+                  <div class="form-group">
+                    <label for="phDuringStart">開始時間</label>
+                    <input id="phDuringStart" type="time" value="09:00" />
+                  </div>
+                  <div class="form-group">
+                    <label for="phDuringEnd">結束時間</label>
+                    <input id="phDuringEnd" type="time" value="18:00" />
+                  </div>
+                </div>
+                <div class="form-grid-2">
+                  <div class="form-group">
+                    <label for="phDuringInterval">喝水頻率（分）</label>
+                    <input id="phDuringInterval" type="number" min="20" max="240" step="15" value="90" />
+                  </div>
+                  <div class="form-group">
+                    <label for="phDuringMl">單次喝水量（ml）</label>
+                    <input id="phDuringMl" type="number" min="50" max="1000" step="50" value="200" />
+                  </div>
+                </div>
               </div>
-              <div class="ctrl-item">
-                <label for="schedSlotCount">每日次數</label>
-                <input id="schedSlotCount" type="number" min="2" max="16" value="8" />
+
+              <!-- 3. 下班後 -->
+              <div class="phase-card after_work">
+                <div class="phase-card-head">
+                  <span class="phase-title">🌙 下班後（22:00前喝完）</span>
+                  <span class="phase-subtotal" id="phasePreviewAfter">--</span>
+                </div>
+                <p class="phase-hint">自動依剩餘應喝水量與單次水量，平均分配剩餘時間</p>
+                <div class="form-grid-2">
+                  <div class="form-group">
+                    <label for="phAfterStart">開始時間</label>
+                    <input id="phAfterStart" type="time" value="18:00" />
+                  </div>
+                  <div class="form-group">
+                    <label for="phAfterEnd">最晚喝完時間</label>
+                    <input id="phAfterEnd" type="time" value="22:00" />
+                  </div>
+                </div>
+                <div class="form-group">
+                  <label for="phAfterMl">期望單次喝水量（ml，剩餘時間自動平均）</label>
+                  <input id="phAfterMl" type="number" min="50" max="1000" step="50" value="350" />
+                </div>
               </div>
-              <div class="ctrl-item ctrl-btn-wrap">
-                <button id="regenerateScheduleBtn" class="btn btn-soft-primary">依開始時間與間隔重套排程</button>
+            </div>
+
+            <!-- 休息日：連續不分段設定卡 -->
+            <div id="restdayContinuousPanel" class="rest-continuous-card hidden">
+              <div class="phase-card-head">
+                <span class="phase-title">☀️ 休息日（連續不分段平均喝水）</span>
+                <span class="phase-subtotal" id="restPreviewBadge">--</span>
               </div>
+              <p class="phase-hint">不切分上班前中後，依每日應喝總水量與期望單次喝水量，在起迄時間內連續等距平均分配喝水時間。</p>
+              <div class="rest-controls-grid">
+                <div class="form-group">
+                  <label for="restStartTime">開始喝水時間</label>
+                  <input id="restStartTime" type="time" value="09:00" />
+                </div>
+                <div class="form-group">
+                  <label for="restEndTime">最晚喝完時間</label>
+                  <input id="restEndTime" type="time" value="22:00" />
+                </div>
+                <div class="form-group">
+                  <label for="restAmountMl">期望單次喝水量（ml）</label>
+                  <input id="restAmountMl" type="number" min="50" max="1000" step="50" value="350" />
+                </div>
+              </div>
+            </div>
+
+            <!-- 即時智慧試算摘要列 -->
+            <div class="phase-auto-summary">
+              <div id="phaseAutoSummaryText" class="phase-summary-text">正在試算飲水分配...</div>
+              <button type="button" id="applyPhaseScheduleBtn" class="btn btn-primary">✨ 套用排程並自動平均剩餘時間</button>
             </div>
 
             <div class="double-rule-banner" id="workdayDoubleHint">
               <span>⚡</span>
               <div>
-                <strong>上班日雙倍補水規則：</strong>勾選特定時段為「無法喝水」後，系統會自動將該時段水量併入下一個可喝水時段，並以<strong>雙倍補水（×2）</strong>醒目提醒。
+                <strong>上班中雙倍補水規則：</strong>若特定時段開會或忙碌「無法喝水」，勾選後水量會自動併入下一時段並以<strong>雙倍補水（×2）</strong>提醒。
               </div>
             </div>
 
             <div id="scheduleEditorList" class="schedule-list"></div>
 
             <div class="schedule-footer">
-              <button id="addSlotBtn" class="btn btn-outline">＋ 新增一個時段</button>
+              <button id="addSlotBtn" class="btn btn-outline">＋ 新增微調時段</button>
               <div class="schedule-footer-right">
                 <span class="schedule-sum-badge" id="scheduleTotalPreview">排程總計：3,000 ml</span>
-                <button id="saveScheduleBtn" class="btn btn-primary">儲存排程變更</button>
+                <button id="saveScheduleBtn" class="btn btn-primary">儲存細部微調</button>
               </div>
             </div>
           </div>
@@ -624,45 +733,75 @@
           </div>
         </div>
 
-        <div class="form-grid-2">
-          <div class="sub-box">
-            <h4>💼 上班日預設排程</h4>
-            <div class="form-group">
-              <label for="obWorkStart">開始喝水時間</label>
-              <input id="obWorkStart" type="time" value="08:30" required />
+        <div class="ob-phases-stack">
+          <div class="sub-box phase-soft-before">
+            <h4>🌅 上班前（晨間打底）</h4>
+            <div class="form-grid-2">
+              <div class="form-group">
+                <label for="obBeforeStart">開始時間</label>
+                <input id="obBeforeStart" type="time" value="07:30" required />
+              </div>
+              <div class="form-group">
+                <label for="obBeforeEnd">結束時間</label>
+                <input id="obBeforeEnd" type="time" value="09:00" required />
+              </div>
             </div>
             <div class="form-grid-2">
               <div class="form-group">
-                <label for="obWorkInterval">間隔（分）</label>
-                <input id="obWorkInterval" type="number" min="30" max="240" step="15" value="60" required />
+                <label for="obBeforeInterval">頻率（分）</label>
+                <input id="obBeforeInterval" type="number" min="15" max="180" step="15" value="45" required />
               </div>
               <div class="form-group">
-                <label for="obWorkCount">每日次數</label>
-                <input id="obWorkCount" type="number" min="3" max="14" value="8" required />
+                <label for="obBeforeMl">單次水量（ml）</label>
+                <input id="obBeforeMl" type="number" min="50" max="1000" step="50" value="400" required />
               </div>
             </div>
           </div>
 
-          <div class="sub-box">
-            <h4>☀️ 平日（休假）預設排程</h4>
-            <div class="form-group">
-              <label for="obWeekStart">開始喝水時間</label>
-              <input id="obWeekStart" type="time" value="09:30" required />
+          <div class="sub-box phase-soft-during">
+            <h4>💼 上班中（少喝防頻尿）</h4>
+            <div class="form-grid-2">
+              <div class="form-group">
+                <label for="obDuringStart">開始時間</label>
+                <input id="obDuringStart" type="time" value="09:00" required />
+              </div>
+              <div class="form-group">
+                <label for="obDuringEnd">結束時間</label>
+                <input id="obDuringEnd" type="time" value="18:00" required />
+              </div>
             </div>
             <div class="form-grid-2">
               <div class="form-group">
-                <label for="obWeekInterval">間隔（分）</label>
-                <input id="obWeekInterval" type="number" min="30" max="240" step="15" value="60" required />
+                <label for="obDuringInterval">頻率（分）</label>
+                <input id="obDuringInterval" type="number" min="20" max="240" step="15" value="90" required />
               </div>
               <div class="form-group">
-                <label for="obWeekCount">每日次數</label>
-                <input id="obWeekCount" type="number" min="3" max="14" value="8" required />
+                <label for="obDuringMl">單次水量（ml）</label>
+                <input id="obDuringMl" type="number" min="50" max="1000" step="50" value="200" required />
               </div>
+            </div>
+          </div>
+
+          <div class="sub-box phase-soft-after">
+            <h4>🌙 下班後（22:00 前自動均分剩餘時間喝完）</h4>
+            <div class="form-grid-2">
+              <div class="form-group">
+                <label for="obAfterStart">開始時間</label>
+                <input id="obAfterStart" type="time" value="18:00" required />
+              </div>
+              <div class="form-group">
+                <label for="obAfterEnd">最晚喝完時間</label>
+                <input id="obAfterEnd" type="time" value="22:00" required />
+              </div>
+            </div>
+            <div class="form-group">
+              <label for="obAfterMl">期望單次水量（ml）</label>
+              <input id="obAfterMl" type="number" min="50" max="1000" step="50" value="350" required />
             </div>
           </div>
         </div>
 
-        <p class="modal-tip">進入後可隨時在「提醒排程」標記上班日無法喝水的時段（下時段自動雙倍補水），也能在「喝水紀錄」補登先前喝水資訊。</p>
+        <p class="modal-tip">進入後可隨時在「提醒排程」調整三段時間與水量，系統會自動幫您在晚上 10 點前喝完每日應喝水量！</p>
 
         <div class="modal-footer">
           <button type="submit" class="btn btn-primary btn-lg btn-block">完成設定，開始我的水滴集點！</button>
@@ -790,22 +929,22 @@
     </div>
   </div>
 
-  <!-- ==================== 彈窗 C：今日集滿 8 點專屬鼓勵小卡 ==================== -->
+  <!-- ==================== 彈窗 C：今日集滿全部點數專屬鼓勵小卡 ==================== -->
   <div id="encouragementModal" class="modal-overlay hidden" role="dialog" aria-modal="true">
     <div class="modal-card encouragement-card">
       <div class="enc-confetti" aria-hidden="true">
         <span>🎉</span><span>💧</span><span>✨</span><span>🌟</span><span>💧</span>
       </div>
-      <div class="enc-badge" id="encBadge">🎉 今日集滿 8 點！</div>
-      <h2 class="enc-title" id="encTitle">今日 8 點水滴集點卡達成</h2>
+      <div class="enc-badge" id="encBadge">🎉 今日點數全部集滿！</div>
+      <h2 class="enc-title" id="encTitle">今日水滴集點卡完美達標</h2>
       <div class="enc-quote-box">
         <span class="enc-quote-mark">“</span>
         <p class="enc-quote-text" id="encQuoteText">每一滴水，都是你溫柔照顧自己的證明！</p>
       </div>
-      <div class="enc-meta" id="encMeta">今日達 8 點解鎖 · 明日 00:00 重新集點</div>
+      <div class="enc-meta" id="encMeta">今日全部點數達成解鎖 · 明日 00:00 自動重置</div>
 
       <div id="encHistoryWrap" class="enc-history-wrap hidden">
-        <div class="enc-history-title">💌 歷次收集的 8 點鼓勵語錄</div>
+        <div class="enc-history-title">💌 歷次收集的每日達標鼓勵語錄</div>
         <div id="encHistoryList" class="enc-history-list"></div>
       </div>
 
@@ -842,7 +981,7 @@
     </div>
   </div>
 
-  <script src="./local-backend.js?v=9"></script>
-  <script src="./app.js?v=9"></script>
+  <script src="./local-backend.js?v=14"></script>
+  <script src="./app.js?v=14"></script>
 </body>
 </html>
