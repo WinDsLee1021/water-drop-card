@@ -2179,12 +2179,15 @@ input:focus, select:focus {
 
 .trend-chart {
   display: grid;
-  grid-template-columns: repeat(14, minmax(0, 1fr));
+  grid-template-columns: repeat(14, minmax(44px, 1fr));
   gap: 8px;
   align-items: end;
-  height: 185px;
-  padding-top: 22px;
+  height: 196px;
+  padding: 20px 2px 8px;
   position: relative;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
 }
 
 .trend-col {
@@ -2192,6 +2195,7 @@ input:focus, select:focus {
   flex-direction: column;
   align-items: center;
   height: 100%;
+  min-width: 44px;
   justify-content: flex-end;
   gap: 6px;
   cursor: pointer;
@@ -2238,7 +2242,8 @@ input:focus, select:focus {
   font-size: 11px;
   color: var(--ink-muted);
   text-align: center;
-  line-height: 1.2;
+  line-height: 1.25;
+  white-space: nowrap;
 }
 
 .history-filter-wrap {
@@ -3110,6 +3115,5 @@ input:focus, select:focus {
   .sub-box .form-grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   .modal-card { padding: 20px 16px 18px; border-radius: 22px; }
   .weight-hero-box { padding: 14px; gap: 12px; }
-  .trend-chart { gap: 4px; overflow-x: auto; }
-  .trend-ml-tip { display: none; }
+  .trend-chart { gap: 6px; }
 }

@@ -1003,7 +1003,8 @@
 
     // 渲染近 14 天趨勢圖
     const maxMl = Math.max(h.daily_goal_ml || 2000, ...h.trend.map((d) => d.total_ml), 500);
-    $("#trendChart").innerHTML = h.trend
+    const trendEl = $("#trendChart");
+    trendEl.innerHTML = h.trend
       .map((d) => {
         const barH = Math.max(d.total_ml > 0 ? 6 : 0, Math.min(100, Math.round((d.total_ml / maxMl) * 100)));
         const sel = state.selectedHistoryDate === d.date_str ? "selected" : "";
@@ -1018,6 +1019,12 @@
         `;
       })
       .join("");
+    // 手機窄螢幕時自動捲動至最右側（優先顯示最新 7 天與今日）
+    requestAnimationFrame(() => {
+      if (trendEl.scrollWidth > trendEl.clientWidth) {
+        trendEl.scrollLeft = trendEl.scrollWidth;
+      }
+    });
 
     $("#clearDateFilterBtn").classList.toggle("hidden", !state.selectedHistoryDate);
     renderHistoryTimeline();
