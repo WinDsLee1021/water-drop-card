@@ -1591,8 +1591,10 @@
       swipeBar.classList.remove("hidden");
       $("#timelineSwipeHint").textContent =
         entries.length > 1
-          ? `👈 左右滑動切換日期（共 ${entries.length} 天），卡片內可上下滑動檢視明細`
+          ? `👈 左右滑動切換日期（共 ${entries.length} 天）`
           : `↕️ 上下滑動檢視當日共 ${filtered.length} 筆喝水明細`;
+      const navEl = swipeBar.querySelector(".timeline-swipe-nav");
+      if (navEl) navEl.classList.toggle("hidden", entries.length <= 1);
       $("#timelinePrevBtn").disabled = entries.length <= 1;
       $("#timelineNextBtn").disabled = entries.length <= 1;
     }
@@ -1608,22 +1610,22 @@
             const src = lg.source || "stamp";
             return `
               <div class="history-log-item">
-                <div class="log-left">
-                  <span class="log-time-chip">${escapeHtml(lg.time_str)}</span>
-                  <div>
-                    <div class="log-note">${escapeHtml(lg.note || "喝水紀錄")}</div>
-                    <div class="log-tags">
-                      <span class="mini-tag ${src}">${sourceLabel[src] || src}</span>
-                      ${lg.is_double ? `<span class="mini-tag double">💧 均分補水</span>` : ""}
-                    </div>
+                <div class="log-row-top">
+                  <div class="log-row-top-left">
+                    <span class="log-time-chip">${escapeHtml(lg.time_str)}</span>
+                    <span class="mini-tag ${src}">${sourceLabel[src] || src}</span>
+                    ${lg.is_double ? `<span class="mini-tag double">💧 均分補水</span>` : ""}
+                  </div>
+                  <div class="log-row-top-right">
+                    <span class="log-ml">${formatNumber(lg.amount_ml)} ml</span>
+                    ${Number(lg.points) > 0 ? `<span class="log-pts">+${lg.points} 點</span>` : ""}
                   </div>
                 </div>
-                <div class="log-right">
-                  <span class="log-ml">${formatNumber(lg.amount_ml)} ml</span>
-                  ${Number(lg.points) > 0 ? `<span class="log-pts">+${lg.points} 點</span>` : ""}
+                <div class="log-row-bottom">
+                  <div class="log-note">${escapeHtml(lg.note || "喝水紀錄")}</div>
                   <div class="log-actions">
-                    <button type="button" class="btn-icon-ghost" data-edit-log="${lg.id}" title="編輯紀錄">✏️</button>
-                    <button type="button" class="btn-icon-ghost" data-del-log="${lg.id}" title="刪除紀錄">🗑</button>
+                    <button type="button" class="btn-log-action" data-edit-log="${lg.id}" title="編輯紀錄" aria-label="編輯紀錄">✏️</button>
+                    <button type="button" class="btn-log-action is-del" data-del-log="${lg.id}" title="刪除紀錄" aria-label="刪除紀錄">🗑</button>
                   </div>
                 </div>
               </div>
