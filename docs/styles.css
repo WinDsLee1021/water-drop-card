@@ -56,6 +56,8 @@
 html, body {
   margin: 0;
   padding: 0;
+  width: 100%;
+  max-width: 100%;
   min-height: 100%;
   font-family: "Noto Sans TC", "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   color: var(--ink-primary);
@@ -65,6 +67,7 @@ html, body {
   text-size-adjust: 100%;
   touch-action: manipulation;
   overflow-x: hidden;
+  overflow-x: clip;
 }
 
 .hidden {
@@ -209,14 +212,15 @@ html, body {
 
 .auth-card {
   position: relative;
-  width: min(460px, 100%);
-  max-width: 100%;
+  width: 100%;
+  max-width: 460px;
   min-width: 0;
-  background: rgba(255, 255, 255, 0.92);
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.94);
   backdrop-filter: blur(18px);
   border: 1px solid rgba(255, 255, 255, 0.9);
   border-radius: var(--radius-xl);
-  padding: 32px 26px 26px;
+  padding: 30px 24px 24px;
   box-shadow: var(--shadow-lg);
 }
 
@@ -227,8 +231,15 @@ html, body {
 .auth-logo {
   display: flex;
   align-items: flex-start;
-  gap: 16px;
-  margin-bottom: 24px;
+  gap: 14px;
+  margin-bottom: 22px;
+  min-width: 0;
+  width: 100%;
+}
+
+.auth-logo > div {
+  min-width: 0;
+  flex: 1;
 }
 
 .logo-drop {
@@ -314,25 +325,26 @@ html, body {
 }
 
 .auth-features {
-  margin-top: 20px;
-  padding-top: 16px;
+  margin-top: 18px;
+  padding-top: 14px;
   border-top: 1px dashed var(--border-strong);
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 8px;
+  gap: 6px;
   width: 100%;
+  min-width: 0;
 }
 
 .auth-feat-item {
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 700;
   color: var(--ink-secondary);
   background: var(--sky-50);
-  padding: 7px 11px;
+  padding: 6px 10px;
   border-radius: 999px;
   text-align: center;
-  white-space: nowrap;
+  max-width: 100%;
 }
 
 /* ==================== 2. 通用表單與按鈕 ==================== */
@@ -577,6 +589,9 @@ input:focus, select:focus {
 .app-shell {
   display: flex;
   min-height: 100vh;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: clip;
 }
 
 .sidebar {
@@ -707,6 +722,8 @@ input:focus, select:focus {
   display: flex;
   flex-direction: column;
   min-width: 0;
+  width: 100%;
+  max-width: 100%;
 }
 
 .topbar {
@@ -806,10 +823,18 @@ input:focus, select:focus {
   padding: 16px 22px;
   box-shadow: var(--shadow-md);
   display: grid;
-  grid-template-columns: 140px 1fr;
+  grid-template-columns: 140px minmax(0, 1fr);
   gap: 20px;
   align-items: center;
   margin-bottom: 16px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.hero-info {
+  min-width: 0;
+  width: 100%;
 }
 
 .hero-ring-wrap {
@@ -3064,15 +3089,27 @@ input:focus, select:focus {
 }
 
 @media (max-width: 560px) {
-  .auth-card { padding: 24px 18px 22px; border-radius: 22px; }
-  .auth-logo { gap: 12px; margin-bottom: 18px; }
-  .logo-drop { width: 52px; height: 52px; border-radius: 16px; }
-  .auth-title { font-size: 21px; }
-  .weekly-grid { grid-template-columns: repeat(4, 1fr); }
+  .auth-view { padding: max(16px, env(safe-area-inset-top)) 12px max(20px, env(safe-area-inset-bottom)); }
+  .auth-card { padding: 22px 16px 20px; border-radius: 22px; }
+  .auth-logo { gap: 12px; margin-bottom: 16px; }
+  .logo-drop { width: 50px; height: 50px; border-radius: 15px; }
+  .auth-title { font-size: 20px; }
+  .auth-subtitle { font-size: 13px; }
+  .main-content { padding: 14px 12px 86px; }
+  .card { padding: 16px 14px; }
+  .stamp-grid { grid-template-columns: 1fr; }
+  .schedule-controls { grid-template-columns: 1fr; }
+  .sched-row { grid-template-columns: 1fr; }
+  .inline-action { flex-wrap: wrap; }
+  .inline-action input { flex: 1 1 100%; }
+  .ios-diag-grid { grid-template-columns: 1fr; }
+  .history-filter-wrap { width: 100%; }
+  .history-filter-wrap input { width: 100%; }
+  .weekly-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
   .form-grid-2 { grid-template-columns: 1fr; }
   .sub-box .form-grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   .modal-card { padding: 20px 16px 18px; border-radius: 22px; }
   .weight-hero-box { padding: 14px; gap: 12px; }
-  .trend-chart { gap: 4px; }
+  .trend-chart { gap: 4px; overflow-x: auto; }
   .trend-ml-tip { display: none; }
 }

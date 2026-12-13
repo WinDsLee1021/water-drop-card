@@ -1,11 +1,11 @@
-/* 水滴集點卡 Service Worker — 支援離線快取與 iOS 16.4+ 主畫面 PWA 系統通知 */
-const CACHE_NAME = "water-drop-card-v5";
+/* 水滴集點卡 Service Worker v6 — 確保 iOS PWA 自動抓取最新版 HTML 與靜態資源 */
+const CACHE_NAME = "water-drop-card-v6";
 const CORE_ASSETS = [
   "./",
   "./index.html",
-  "./styles.css?v=5",
-  "./local-backend.js?v=5",
-  "./app.js?v=5",
+  "./styles.css?v=6",
+  "./local-backend.js?v=6",
+  "./app.js?v=6",
   "./manifest.json",
   "./icon.svg",
   "./apple-touch-icon.png",
@@ -34,9 +34,10 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(req.url);
   if (url.pathname.includes("/api/")) return;
 
-  // Network-first 確保隨時取得最新版，離線時自動回退快取
+  // HTML 頁面一律繞過 HTTP 舊快取（no-store），避免 iPhone PWA 卡在舊版介面
+  const isNav = req.mode === "navigate" || url.pathname.endsWith("/") || url.pathname.endsWith(".html");
   event.respondWith(
-    fetch(req)
+    fetch(req, isNav ? { cache: "no-store" } : undefined)
       .then((res) => {
         if (res && res.status === 200 && res.type === "basic") {
           const clone = res.clone();

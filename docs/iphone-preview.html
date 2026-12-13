@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>iPhone 實機模擬預覽｜水滴集點卡</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100vh;
+      font-family: "Noto Sans TC", "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+      background: radial-gradient(circle at 20% 15%, #dbeafe 0%, #eff6ff 38%, #e2e8f0 100%);
+      color: #0f172a;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    .toolbar {
+      width: 100%;
+      max-width: 1080px;
+      padding: 14px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .tb-title {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .tb-badge {
+      background: #0f172a;
+      color: #ffffff;
+      font-size: 12px;
+      font-weight: 800;
+      padding: 4px 10px;
+      border-radius: 999px;
+    }
+
+    .tb-title h1 {
+      margin: 0;
+      font-size: 17px;
+      font-weight: 900;
+    }
+
+    .tb-controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .seg {
+      display: inline-flex;
+      background: rgba(255, 255, 255, 0.85);
+      border: 1px solid #cbd5e1;
+      border-radius: 12px;
+      padding: 3px;
+      gap: 3px;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
+    }
+
+    .seg button {
+      border: none;
+      background: transparent;
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 700;
+      color: #475569;
+      padding: 6px 11px;
+      border-radius: 9px;
+      cursor: pointer;
+      transition: all 0.16s;
+    }
+
+    .seg button.active {
+      background: #0284c7;
+      color: #ffffff;
+      box-shadow: 0 2px 8px rgba(2, 132, 199, 0.28);
+    }
+
+    .btn-reload {
+      border: 1px solid #cbd5e1;
+      background: #ffffff;
+      color: #0f172a;
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 700;
+      padding: 8px 13px;
+      border-radius: 11px;
+      cursor: pointer;
+    }
+
+    .btn-reload:hover {
+      border-color: #0284c7;
+      color: #0284c7;
+    }
+
+    .stage {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 4px 16px 28px;
+    }
+
+    /* 擬真 iPhone 鈦金屬邊框 */
+    .iphone-chassis {
+      position: relative;
+      padding: 13px;
+      border-radius: 56px;
+      background: linear-gradient(145deg, #334155 0%, #1e293b 45%, #0f172a 100%);
+      box-shadow:
+        0 32px 72px rgba(15, 23, 42, 0.34),
+        0 0 0 2px #64748b,
+        inset 0 0 0 2px rgba(255, 255, 255, 0.14);
+      transition: all 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .iphone-chassis.se-mode {
+      border-radius: 42px;
+      padding: 16px 13px;
+    }
+
+    /* 側邊實體按鍵 */
+    .hw-btn {
+      position: absolute;
+      background: #475569;
+      border-radius: 3px;
+    }
+    .hw-silent { left: -4px; top: 112px; width: 3px; height: 28px; }
+    .hw-vol-up { left: -4px; top: 160px; width: 3px; height: 50px; }
+    .hw-vol-dn { left: -4px; top: 222px; width: 3px; height: 50px; }
+    .hw-power { right: -4px; top: 176px; width: 3px; height: 74px; }
+
+    .iphone-screen {
+      position: relative;
+      width: 393px;
+      height: 852px;
+      border-radius: 44px;
+      overflow: hidden;
+      background: #f1f7fc;
+      display: flex;
+      flex-direction: column;
+      transition: width 0.26s ease, height 0.26s ease, border-radius 0.26s ease;
+    }
+
+    .iphone-chassis.se-mode .iphone-screen {
+      border-radius: 26px;
+    }
+
+    /* iOS 狀態列 + 動態島 */
+    .ios-statusbar {
+      height: 52px;
+      padding: 12px 24px 0;
+      background: #f1f7fc;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-shrink: 0;
+      position: relative;
+      z-index: 10;
+      user-select: none;
+    }
+
+    .iphone-chassis.se-mode .ios-statusbar {
+      height: 30px;
+      padding: 4px 16px 0;
+    }
+
+    .ios-time {
+      font-family: "Plus Jakarta Sans", -apple-system, sans-serif;
+      font-size: 14px;
+      font-weight: 800;
+      color: #0f172a;
+      letter-spacing: -0.02em;
+    }
+
+    .dynamic-island {
+      position: absolute;
+      left: 50%;
+      top: 11px;
+      transform: translateX(-50%);
+      width: 118px;
+      height: 32px;
+      border-radius: 999px;
+      background: #020617;
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      padding-right: 11px;
+    }
+
+    .dynamic-island::after {
+      content: "";
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 35%, #38bdf8 0%, #1e3a8a 45%, #020617 80%);
+    }
+
+    .iphone-chassis.se-mode .dynamic-island {
+      display: none;
+    }
+
+    .ios-icons {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 800;
+      color: #0f172a;
+    }
+
+    .battery {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+    }
+
+    .battery-body {
+      width: 22px;
+      height: 11px;
+      border: 1.5px solid #0f172a;
+      border-radius: 3.5px;
+      padding: 1.5px;
+      display: flex;
+    }
+
+    .battery-fill {
+      width: 82%;
+      height: 100%;
+      background: #0f172a;
+      border-radius: 1.5px;
+    }
+
+    .battery-tip {
+      width: 2px;
+      height: 5px;
+      background: #0f172a;
+      border-radius: 0 2px 2px 0;
+    }
+
+    .app-viewport {
+      flex: 1;
+      width: 100%;
+      min-height: 0;
+      border: none;
+      background: #f1f7fc;
+    }
+
+    /* 模擬 Safari 底部網址列（Safari 模式） */
+    .ios-safari-bar {
+      background: rgba(248, 250, 252, 0.96);
+      border-top: 1px solid #e2e8f0;
+      padding: 8px 14px 4px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .ios-safari-bar.hidden {
+      display: none;
+    }
+
+    .safari-pill {
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 12px;
+      height: 36px;
+      padding: 0 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12.5px;
+      font-weight: 700;
+      color: #0f172a;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.05);
+    }
+
+    .safari-actions {
+      display: flex;
+      align-items: center;
+      justify-content: space-around;
+      font-size: 16px;
+      color: #0284c7;
+      padding: 0 6px 2px;
+    }
+
+    /* iOS 底部 Home Indicator */
+    .ios-home-bar {
+      height: 22px;
+      background: #ffffff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .ios-home-bar span {
+      width: 132px;
+      height: 5px;
+      border-radius: 999px;
+      background: #0f172a;
+      opacity: 0.85;
+    }
+
+    .iphone-chassis.se-mode .ios-home-bar {
+      display: none;
+    }
+
+    .footnote {
+      margin-top: 14px;
+      font-size: 12.5px;
+      color: #475569;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <header class="toolbar">
+    <div class="tb-title">
+      <span class="tb-badge">🍎 iPhone 實機模擬</span>
+      <h1>水滴集點卡 — 線上版互動預覽</h1>
+    </div>
+
+    <div class="tb-controls">
+      <div class="seg" id="deviceSeg" aria-label="選擇 iPhone 機型">
+        <button type="button" data-w="375" data-h="667" data-se="1">iPhone SE (375)</button>
+        <button type="button" class="active" data-w="393" data-h="852" data-se="0">iPhone 15/16 Pro (393)</button>
+        <button type="button" data-w="430" data-h="932" data-se="0">Pro Max (430)</button>
+      </div>
+
+      <div class="seg" id="modeSeg" aria-label="瀏覽模式">
+        <button type="button" class="active" data-chrome="pwa">主畫面 PWA</button>
+        <button type="button" data-chrome="safari">Safari 瀏覽器</button>
+      </div>
+
+      <button type="button" class="btn-reload" id="reloadFrameBtn">↻ 重整頁面</button>
+    </div>
+  </header>
+
+  <main class="stage">
+    <div class="iphone-chassis" id="chassis">
+      <div class="hw-btn hw-silent"></div>
+      <div class="hw-btn hw-vol-up"></div>
+      <div class="hw-btn hw-vol-dn"></div>
+      <div class="hw-btn hw-power"></div>
+
+      <div class="iphone-screen" id="screen">
+        <div class="ios-statusbar">
+          <span class="ios-time" id="iosClock">15:08</span>
+          <div class="dynamic-island"></div>
+          <div class="ios-icons">
+            <span>5G</span>
+            <div class="battery">
+              <div class="battery-body"><div class="battery-fill"></div></div>
+              <div class="battery-tip"></div>
+            </div>
+          </div>
+        </div>
+
+        <iframe
+          id="appFrame"
+          class="app-viewport"
+          src="https://windslee1021.github.io/water-drop-card/"
+          title="水滴集點卡 iPhone 模擬畫面"
+          allow="clipboard-write"
+        ></iframe>
+
+        <div class="ios-safari-bar hidden" id="safariBar">
+          <div class="safari-pill">
+            <span>AA</span>
+            <span>🔒 windslee1021.github.io</span>
+            <span>↻</span>
+          </div>
+          <div class="safari-actions">
+            <span>‹</span><span>›</span><span>⬆️</span><span>📖</span><span>❐</span>
+          </div>
+        </div>
+
+        <div class="ios-home-bar"><span></span></div>
+      </div>
+    </div>
+
+    <div class="footnote">
+      畫面內為即時互動的線上版 <strong>https://windslee1021.github.io/water-drop-card/</strong>，可直接點擊輸入、蓋章與切換分頁。
+    </div>
+  </main>
+
+  <script>
+    const updateClock = () => {
+      const d = new Date();
+      document.getElementById("iosClock").textContent =
+        `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+    };
+    updateClock();
+    setInterval(updateClock, 15000);
+
+    const chassis = document.getElementById("chassis");
+    const screen = document.getElementById("screen");
+    const safariBar = document.getElementById("safariBar");
+    const frame = document.getElementById("appFrame");
+
+    document.getElementById("deviceSeg").addEventListener("click", (e) => {
+      const btn = e.target.closest("button");
+      if (!btn) return;
+      document.querySelectorAll("#deviceSeg button").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      screen.style.width = `${btn.dataset.w}px`;
+      screen.style.height = `${btn.dataset.h}px`;
+      chassis.classList.toggle("se-mode", btn.dataset.se === "1");
+    });
+
+    document.getElementById("modeSeg").addEventListener("click", (e) => {
+      const btn = e.target.closest("button");
+      if (!btn) return;
+      document.querySelectorAll("#modeSeg button").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      safariBar.classList.toggle("hidden", btn.dataset.chrome !== "safari");
+    });
+
+    document.getElementById("reloadFrameBtn").addEventListener("click", () => {
+      frame.src = `https://windslee1021.github.io/water-drop-card/?r=${Date.now()}`;
+    });
+  </script>
+</body>
+</html>
