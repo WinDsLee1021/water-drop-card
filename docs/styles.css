@@ -3102,7 +3102,33 @@ input:focus, select:focus {
   .auth-subtitle { font-size: 13px; }
   .main-content { padding: 14px 12px 86px; }
   .card { padding: 16px 14px; }
-  .stamp-grid { grid-template-columns: 1fr; }
+  /* 手機端集點卡：直列 2 排 × 橫列 4 排（由左上至右下依序排列） */
+  .stamp-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .stamp-card { padding: 12px 10px; border-radius: 16px; gap: 8px; min-width: 0; }
+  .stamp-top { gap: 4px; }
+  .stamp-time { font-size: 17px; }
+  .stamp-label { font-size: 11.5px; line-height: 1.3; }
+  .stamp-badge { font-size: 10px; padding: 3px 6px; }
+  .stamp-ml-num { font-size: 18px; }
+  .stamp-ml-detail { font-size: 10.5px; line-height: 1.35; }
+  .stamp-circle-btn { width: 78px; height: 78px; border-width: 2.5px; }
+  .stamp-circle-btn::before { inset: 5px; }
+  .stamp-btn-emblem { font-size: 20px; }
+  .stamp-btn-text { font-size: 11.5px; }
+  .stamp-btn-pts { font-size: 9.5px; }
+  .stamped-ink-seal { width: 78px; height: 78px; border-width: 3px; }
+  .stamp-fx-ring { width: 78px; height: 78px; }
+  .seal-check-icon { font-size: 16px; }
+  .seal-main-label { font-size: 12px; }
+  .seal-time-label { font-size: 9.5px; }
+  .seal-sub-caption { font-size: 10.5px; text-align: center; }
+  .btn-defer-subtle { font-size: 10.5px; padding: 4px 2px; line-height: 1.3; text-align: center; }
+  .stamp-fx-particle.p1 { --tx: -34px; --ty: -32px; }
+  .stamp-fx-particle.p2 { --tx: 36px; --ty: -30px; }
+  .stamp-fx-particle.p3 { --tx: -38px; --ty: 14px; }
+  .stamp-fx-particle.p4 { --tx: 38px; --ty: 16px; }
+  .stamp-fx-particle.p5 { --tx: 0px; --ty: -42px; }
+  .stamp-fx-particle.p6 { --tx: 20px; --ty: 34px; }
   .schedule-controls { grid-template-columns: 1fr; }
   .sched-row { grid-template-columns: 1fr; }
   .inline-action { flex-wrap: wrap; }
