@@ -462,6 +462,7 @@
     $("#onboardingModal").classList.add("hidden");
     $("#authView").classList.remove("hidden");
 
+    const isCoarsePointer = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
     if (hasPassword) {
       $("#authHeading").textContent = state.displayName || "水滴集點卡";
       $("#authSubtitle").textContent = "私人提醒空間已鎖定，請輸入您的登入密碼解鎖";
@@ -469,14 +470,14 @@
       $("#loginPasswordForm").classList.remove("hidden");
       $("#loginPassword").value = "";
       $("#loginError").classList.add("hidden");
-      setTimeout(() => $("#loginPassword").focus(), 60);
+      if (!isCoarsePointer) setTimeout(() => $("#loginPassword").focus(), 60);
     } else {
       $("#authHeading").textContent = "水滴集點卡";
       $("#authSubtitle").textContent = "首次啟用！請先建立您的私人密碼，保護專屬喝水與集點紀錄";
       $("#loginPasswordForm").classList.add("hidden");
       $("#setupPasswordForm").classList.remove("hidden");
       $("#setupError").classList.add("hidden");
-      setTimeout(() => $("#setupPassword").focus(), 60);
+      if (!isCoarsePointer) setTimeout(() => $("#setupPassword").focus(), 60);
     }
   }
 
