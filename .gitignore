@@ -1,0 +1,15 @@
+# 本機私密 SQLite 資料庫與紀錄（切勿上傳至公開 GitHub！）
+data/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+
+# Python 快取
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+.DS_Store
+Thumbs.db

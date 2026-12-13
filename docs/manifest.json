@@ -1,0 +1,30 @@
+{
+  "name": "水滴集點卡｜私人喝水提醒 APP",
+  "short_name": "水滴集點卡",
+  "description": "私人密碼保護的智慧喝水提醒與集點卡，支援體重×50ml目標、上班日雙倍補水、每日8點鼓勵與永久歷史紀錄。",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f1f7fc",
+  "theme_color": "#0284c7",
+  "icons": [
+    {
+      "src": "./apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

@@ -1,0 +1,794 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>水滴集點卡｜私人喝水提醒 APP</title>
+  <meta name="theme-color" content="#0284c7" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="水滴集點卡" />
+  <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <!-- 頂部即時喝水提醒橫幅 -->
+  <div id="reminderBanner" class="reminder-banner hidden" role="alert">
+    <div class="reminder-banner-inner">
+      <div class="reminder-icon" id="reminderBannerIcon">💧</div>
+      <div class="reminder-text">
+        <div class="reminder-title" id="reminderBannerTitle">喝水時間到囉！</div>
+        <div class="reminder-desc" id="reminderBannerDesc">請補充水分並蓋下今日水滴印章。</div>
+      </div>
+      <div class="reminder-actions">
+        <button id="reminderBannerStampBtn" class="btn btn-sm btn-white">立即蓋章</button>
+        <button id="reminderBannerCloseBtn" class="btn-icon-ghost" aria-label="關閉提醒">✕</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast 通知容器 -->
+  <div id="toastContainer" class="toast-container"></div>
+
+  <!-- ==================== 1. 私人密碼鎖入口畫面 ==================== -->
+  <section id="authView" class="auth-view hidden">
+    <div class="auth-backdrop">
+      <div class="orb orb-1"></div>
+      <div class="orb orb-2"></div>
+    </div>
+
+    <div class="auth-card" id="authCard">
+      <div class="auth-logo">
+        <div class="logo-drop">
+          <svg viewBox="0 0 64 64" width="38" height="38" aria-hidden="true">
+            <path d="M32 6 C32 6 12 28 12 41 C12 52 21 59 32 59 C43 59 52 52 52 41 C52 28 32 6 32 6 Z" fill="currentColor"/>
+            <path d="M24 41 L30 47 L41 34" fill="none" stroke="#ffffff" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </div>
+        <div>
+          <span class="private-pill">🔒 私人提醒 APP</span>
+          <h1 class="auth-title" id="authHeading">水滴集點卡</h1>
+          <p class="auth-subtitle" id="authSubtitle">設定專屬密碼，安全保存您的每日喝水集點與完整紀錄</p>
+        </div>
+      </div>
+
+      <!-- 首次設定密碼表單 -->
+      <form id="setupPasswordForm" class="auth-form hidden">
+        <div class="form-group">
+          <label for="setupDisplayName">私人名稱（選填）</label>
+          <input id="setupDisplayName" type="text" maxlength="24" placeholder="例如：我的私人水滴" value="我的私人水滴" autocomplete="nickname" />
+        </div>
+        <div class="form-group">
+          <label for="setupPassword">設定登入密碼（至少 4 碼）</label>
+          <div class="password-input-wrap">
+            <input id="setupPassword" type="password" minlength="4" required placeholder="請輸入您的私人密碼" autocomplete="new-password" />
+            <button type="button" class="toggle-pw-btn" data-target="setupPassword" aria-label="顯示密碼">👁</button>
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="setupPasswordConfirm">再次確認密碼</label>
+          <div class="password-input-wrap">
+            <input id="setupPasswordConfirm" type="password" minlength="4" required placeholder="請再次輸入相同密碼" autocomplete="new-password" />
+            <button type="button" class="toggle-pw-btn" data-target="setupPasswordConfirm" aria-label="顯示密碼">👁</button>
+          </div>
+        </div>
+        <label class="checkbox-row">
+          <input id="setupRemember" type="checkbox" checked />
+          <span>在此裝置保持登入 30 天</span>
+        </label>
+        <div id="setupError" class="form-error hidden"></div>
+        <button type="submit" class="btn btn-primary btn-block btn-lg">建立私人密碼並進入 APP</button>
+        <p class="auth-footnote">密碼採用 PBKDF2-SHA256 加密儲存於本機 SQLite 資料庫，所有喝水歷史永久留存不重置。</p>
+      </form>
+
+      <!-- 一般密碼登入表單 -->
+      <form id="loginPasswordForm" class="auth-form hidden">
+        <div class="form-group">
+          <label for="loginPassword">輸入私人密碼解鎖</label>
+          <div class="password-input-wrap">
+            <input id="loginPassword" type="password" required placeholder="請輸入您的密碼" autocomplete="current-password" />
+            <button type="button" class="toggle-pw-btn" data-target="loginPassword" aria-label="顯示密碼">👁</button>
+          </div>
+        </div>
+        <label class="checkbox-row">
+          <input id="loginRemember" type="checkbox" checked />
+          <span>在此裝置保持登入 30 天</span>
+        </label>
+        <div id="loginError" class="form-error hidden"></div>
+        <button type="submit" class="btn btn-primary btn-block btn-lg">解鎖並開啟集點卡</button>
+      </form>
+
+      <div class="auth-features">
+        <div class="auth-feat-item"><span>⚖️</span> 體重 × 50ml</div>
+        <div class="auth-feat-item"><span>⚡</span> 上班日雙倍補水</div>
+        <div class="auth-feat-item"><span>📜</span> 永久紀錄與補登</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== 2. 主應用程式外殼 ==================== -->
+  <div id="appShell" class="app-shell hidden">
+    <!-- 桌機左側導覽欄（左下角即為「設定」） -->
+    <aside class="sidebar" aria-label="主導覽">
+      <div class="sidebar-top">
+        <div class="brand">
+          <div class="brand-badge">💧</div>
+          <div>
+            <div class="brand-name">水滴集點卡</div>
+            <div class="brand-owner" id="sidebarOwnerName">我的私人水滴</div>
+          </div>
+        </div>
+
+        <nav class="side-nav">
+          <button class="nav-item active" data-tab="card">
+            <span class="nav-icon">💧</span>
+            <span class="nav-label">今日集點卡</span>
+          </button>
+          <button class="nav-item" data-tab="schedule">
+            <span class="nav-icon">🗓️</span>
+            <span class="nav-label">提醒排程</span>
+          </button>
+          <button class="nav-item" data-tab="history">
+            <span class="nav-icon">📜</span>
+            <span class="nav-label">喝水紀錄</span>
+          </button>
+        </nav>
+      </div>
+
+      <!-- 左側欄底部僅保留鎖定登出；設定入口移至畫面右下角 -->
+      <div class="sidebar-bottom">
+        <button id="sidebarLockBtn" class="btn-lock-subtle" title="鎖定並登出">
+          <span>🔒</span> 鎖定登出
+        </button>
+      </div>
+    </aside>
+
+    <!-- 右側主內容區 -->
+    <div class="main-wrap">
+      <!-- 極簡頂部列（無冗餘按鈕，主畫面清爽） -->
+      <header class="topbar">
+        <div class="topbar-left">
+          <div class="mobile-brand">💧 水滴集點卡</div>
+          <div class="topbar-date" id="topbarDateLabel">--</div>
+        </div>
+        <div class="topbar-right">
+          <span class="mode-badge" id="topbarModeBadge">上班日</span>
+          <button id="topbarLockBtn" class="btn-icon-pill" title="鎖定並登出">🔒 鎖定</button>
+        </div>
+      </header>
+
+      <main class="main-content">
+        <!-- ==================== 分頁 1：今日集點卡 ==================== -->
+        <section id="tab-card" class="tab-panel active">
+          <!-- 今日進度儀表主卡 -->
+          <div class="hero-card">
+            <div class="hero-ring-wrap">
+              <svg class="progress-ring" viewBox="0 0 180 180" aria-label="今日喝水進度">
+                <defs>
+                  <linearGradient id="ringGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stop-color="#38bdf8"/>
+                    <stop offset="100%" stop-color="#0284c7"/>
+                  </linearGradient>
+                  <clipPath id="innerCircleClip">
+                    <circle cx="90" cy="90" r="64"/>
+                  </clipPath>
+                </defs>
+                <!-- 背景軌道 -->
+                <circle cx="90" cy="90" r="76" fill="none" stroke="#e0f2fe" stroke-width="12"/>
+                <!-- 內部液面水波 -->
+                <g clip-path="url(#innerCircleClip)">
+                  <rect x="20" y="20" width="140" height="140" fill="#f0f9ff"/>
+                  <path id="waterWavePath" class="water-wave" d="M 10 155 Q 50 148 90 155 T 170 155 L 170 180 L 10 180 Z" fill="rgba(56, 189, 248, 0.28)"/>
+                </g>
+                <!-- 進度圓弧 -->
+                <circle id="progressRingArc" cx="90" cy="90" r="76" fill="none" stroke="url(#ringGrad)" stroke-width="12" stroke-linecap="round"
+                  stroke-dasharray="477.52" stroke-dashoffset="477.52" transform="rotate(-90 90 90)"/>
+              </svg>
+              <div class="hero-ring-center">
+                <div class="hero-pct" id="heroPct">0%</div>
+                <div class="hero-ml-main" id="heroConsumedMl">0 ml</div>
+                <div class="hero-ml-sub" id="heroGoalMl">目標 3,000 ml</div>
+              </div>
+            </div>
+
+            <div class="hero-info">
+              <div class="hero-header-row">
+                <div>
+                  <h2 class="hero-title">今日水滴集點卡</h2>
+                  <p class="hero-sub" id="heroFormulaHint">依體重 60 kg × 50 ml 自動計算</p>
+                </div>
+                <div class="mode-switcher" aria-label="切換今日模式">
+                  <button class="mode-chip" data-day-mode="workday">上班日</button>
+                  <button class="mode-chip" data-day-mode="weekday">平日</button>
+                  <button class="mode-chip" data-day-mode="off">休息</button>
+                </div>
+              </div>
+
+              <div class="hero-stats-grid">
+                <div class="stat-mini">
+                  <span class="stat-mini-label">剩餘應喝</span>
+                  <strong class="stat-mini-val" id="statRemainingMl">3,000 ml</strong>
+                </div>
+                <div class="stat-mini">
+                  <span class="stat-mini-label">今日集點（每日重置）</span>
+                  <strong class="stat-mini-val accent-sky" id="statTodayPoints">0 / 8 點</strong>
+                </div>
+                <div class="stat-mini">
+                  <span class="stat-mini-label">累計總點數</span>
+                  <strong class="stat-mini-val accent-emerald" id="statLifetimePoints">0 點</strong>
+                </div>
+                <div class="stat-mini">
+                  <span class="stat-mini-label">連續達標</span>
+                  <strong class="stat-mini-val accent-amber" id="statStreakDays">0 天</strong>
+                </div>
+              </div>
+
+              <!-- 下一次提醒倒數列 -->
+              <div class="next-reminder-bar" id="nextReminderBar">
+                <span class="next-dot"></span>
+                <span id="nextReminderText">正在計算下一次提醒時間...</span>
+              </div>
+
+              <!-- 集滿 8 點鼓勵進度條（每日重置） -->
+              <div class="milestone-bar" id="milestoneBar">
+                <div class="milestone-bar-top">
+                  <div class="milestone-dots-wrap">
+                    <span class="milestone-label">🎁 今日集滿 8 點領鼓勵：</span>
+                    <div class="milestone-dots" id="milestoneDots" aria-label="今日8點進度"></div>
+                    <span class="milestone-progress-text" id="milestoneProgressText">0 / 8 點</span>
+                  </div>
+                  <button type="button" id="openEncouragementWallBtn" class="milestone-view-btn hidden">
+                    💌 查看鼓勵小語
+                  </button>
+                </div>
+                <div class="milestone-latest-quote hidden" id="milestoneLatestQuote"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 今日集點卡格線（已上移至頂部進度卡正下方） -->
+          <div class="section-head">
+            <div>
+              <h3>今日提醒時段集點格（每日 00:00 自動重置）</h3>
+              <p class="section-desc">點擊圓形水滴圖章即可蓋章集點，每日集滿 8 點解鎖一句鼓勵語；跨日後集點卡自動歸零，過往喝水紀錄皆永久保存於「喝水紀錄」。</p>
+            </div>
+          </div>
+          <div id="stampCardGrid" class="stamp-grid"></div>
+
+          <!-- 今日快速加記 & 補登入口 -->
+          <div class="quick-bar">
+            <div class="quick-bar-left">
+              <span class="quick-label">額外補水：</span>
+              <button class="btn-chip" data-quick-ml="150">+150ml</button>
+              <button class="btn-chip" data-quick-ml="250">+250ml</button>
+              <button class="btn-chip" data-quick-ml="350">+350ml</button>
+              <button class="btn-chip" data-quick-ml="500">+500ml</button>
+            </div>
+            <button id="openBackfillFromCardBtn" class="btn btn-soft-primary btn-sm">
+              ＋ 補記先前喝水資訊
+            </button>
+          </div>
+        </section>
+
+        <!-- ==================== 分頁 2：提醒排程 ==================== -->
+        <section id="tab-schedule" class="tab-panel">
+          <div class="page-head">
+            <h2>提醒日子與排程設定</h2>
+            <p>分別設定每週哪幾天為「上班日」或「平日」，並自訂各自的開始喝水時間與上班日「無法喝水（下時段雙倍補水）」時段。</p>
+          </div>
+
+          <!-- 每週提醒日卡片 -->
+          <div class="card">
+            <div class="card-title-row">
+              <h3>每週提醒日分配</h3>
+              <span class="hint-text">點擊星期即可循環切換：上班日 → 平日 → 不提醒</span>
+            </div>
+            <div id="weeklyModesGrid" class="weekly-grid"></div>
+          </div>
+
+          <!-- 上班日 / 平日排程編輯卡 -->
+          <div class="card">
+            <div class="seg-tabs">
+              <button class="seg-tab active" data-sched-mode="workday">💼 上班日排程</button>
+              <button class="seg-tab" data-sched-mode="weekday">☀️ 平日（休假）排程</button>
+            </div>
+
+            <div class="schedule-controls">
+              <div class="ctrl-item">
+                <label for="schedStartTime">開始喝水時間</label>
+                <div class="inline-action">
+                  <input id="schedStartTime" type="time" value="08:30" />
+                  <button id="shiftStartTimeBtn" class="btn btn-outline btn-sm" title="保留間隔，將現有時段整體順移">順移時段</button>
+                </div>
+              </div>
+              <div class="ctrl-item">
+                <label for="schedIntervalMin">提醒間隔（分鐘）</label>
+                <input id="schedIntervalMin" type="number" min="15" max="360" step="15" value="60" />
+              </div>
+              <div class="ctrl-item">
+                <label for="schedSlotCount">每日次數</label>
+                <input id="schedSlotCount" type="number" min="2" max="16" value="8" />
+              </div>
+              <div class="ctrl-item ctrl-btn-wrap">
+                <button id="regenerateScheduleBtn" class="btn btn-soft-primary">依開始時間與間隔重套排程</button>
+              </div>
+            </div>
+
+            <div class="double-rule-banner" id="workdayDoubleHint">
+              <span>⚡</span>
+              <div>
+                <strong>上班日雙倍補水規則：</strong>勾選特定時段為「無法喝水」後，系統會自動將該時段水量併入下一個可喝水時段，並以<strong>雙倍補水（×2）</strong>醒目提醒。
+              </div>
+            </div>
+
+            <div id="scheduleEditorList" class="schedule-list"></div>
+
+            <div class="schedule-footer">
+              <button id="addSlotBtn" class="btn btn-outline">＋ 新增一個時段</button>
+              <div class="schedule-footer-right">
+                <span class="schedule-sum-badge" id="scheduleTotalPreview">排程總計：3,000 ml</span>
+                <button id="saveScheduleBtn" class="btn btn-primary">儲存排程變更</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== 分頁 3：喝水紀錄（永久保存＋補登先前喝水） ==================== -->
+        <section id="tab-history" class="tab-panel">
+          <div class="page-head-row">
+            <div>
+              <h2>喝水紀錄與歷史統計</h2>
+              <p>所有蓋章與補登紀錄依時間順序永久保存不重置，可隨時補記先前喝水資訊。</p>
+            </div>
+            <div class="head-actions">
+              <button id="openBackfillBtn" class="btn btn-primary">＋ 補記先前喝水</button>
+              <a class="btn btn-outline" href="./api/export/csv" data-export="csv" download="water-drop-history.csv">匯出 CSV</a>
+            </div>
+          </div>
+
+          <!-- 歷史總覽指標 -->
+          <div class="kpi-grid">
+            <div class="kpi-card">
+              <div class="kpi-label">累計集點章</div>
+              <div class="kpi-val accent-sky" id="histTotalPoints">0 點</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">累計總喝水量</div>
+              <div class="kpi-val accent-emerald" id="histTotalLiters">0.0 L</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">歷史達標天數</div>
+              <div class="kpi-val accent-amber" id="histReachedDays">0 天</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">近 7 日平均達成率</div>
+              <div class="kpi-val" id="histAvg7Pct">0%</div>
+            </div>
+          </div>
+
+          <!-- 近 14 天趨勢圖 -->
+          <div class="card">
+            <div class="card-title-row">
+              <h3>近 14 天喝水趨勢</h3>
+              <div class="chart-legend">
+                <span class="legend-dot reached"></span>已達標
+                <span class="legend-dot normal"></span>紀錄中
+                <button id="clearDateFilterBtn" class="btn-link hidden">顯示全部日期</button>
+              </div>
+            </div>
+            <div id="trendChart" class="trend-chart"></div>
+          </div>
+
+          <!-- 永久紀錄時間軸 -->
+          <div class="card">
+            <div class="card-title-row">
+              <h3 id="historyListTitle">永久喝水歷程</h3>
+              <div class="history-filter-wrap">
+                <input id="historyDateFilter" type="date" aria-label="篩選日期" />
+                <input id="historySearchInput" type="search" placeholder="搜尋備註..." aria-label="搜尋備註" />
+              </div>
+            </div>
+            <div id="historyTimeline" class="history-timeline"></div>
+          </div>
+        </section>
+
+        <!-- ==================== 分頁 4：左下角「設定」 ==================== -->
+        <section id="tab-settings" class="tab-panel">
+          <div class="page-head">
+            <h2>設定與提醒中心</h2>
+            <p>整合提醒音效、測試提醒、系統通知、體重目標、行事曆匯出與私人密碼管理。</p>
+          </div>
+
+          <!-- 1. 提醒音效、測試與通知設定（整合自 Gemini Turn 2 & Turn 3） -->
+          <div class="card">
+            <div class="card-title-row">
+              <h3>🔔 提醒音效、測試與通知設定</h3>
+              <span class="status-pill" id="notifStatusBadge">通知狀態：檢查中</span>
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <div class="setting-label">水滴提醒音效</div>
+                <div class="setting-desc">時間到達與蓋章集點時播放清脆水滴提示音</div>
+              </div>
+              <label class="switch">
+                <input id="soundEnabledToggle" type="checkbox" checked />
+                <span class="slider"></span>
+              </label>
+            </div>
+
+            <div class="setting-actions-grid">
+              <button id="testNormalReminderBtn" class="btn btn-soft-primary">💧 測試一般喝水提醒</button>
+              <button id="testDoubleReminderBtn" class="btn btn-amber">⚡ 測試雙倍補水提醒</button>
+              <button id="requestNotifPermBtn" class="btn btn-outline">🖥 開啟系統通知（含 iOS PWA）</button>
+              <button id="testDelayedNotifBtn" class="btn btn-outline">⏱ 5 秒後測試通知（鎖屏實測）</button>
+              <a href="./api/export/ics" data-export="ics" class="btn btn-soft-primary" style="grid-column: 1 / -1;" download="water-drop-reminders.ics">📅 匯出 .ics 同步至 iPhone 行事曆（鎖屏背景 100% 準時通知）</a>
+            </div>
+
+            <!-- iOS 手機端通知相容性即時檢測面板 -->
+            <div class="ios-diag-box" id="iosDiagBox">
+              <div class="ios-diag-head">🍎 iOS / 行動裝置提醒狀態檢測</div>
+              <div class="ios-diag-grid" id="iosDiagGrid"></div>
+              <div class="ios-diag-guide" id="iosDiagGuide"></div>
+            </div>
+
+            <div class="info-callout">
+              <strong>iPhone（iOS）提醒使用指南：</strong>
+              ① 若要在 iPhone 上跳出網頁系統通知，請先用 Safari 開啟本網址 → 點底部「分享（方框向上箭頭）」→「<strong>加入主畫面</strong>」→ 從主畫面圖示開啟 APP → 點上方「開啟系統通知」並按允許（需 iOS 16.4+）。
+              ② 因 Apple iOS 系統會暫停純靜態網頁的背景計時器，若希望<strong>鎖屏或關閉 APP 時仍 100% 準時通知</strong>，強烈建議點擊上方「<strong>匯出 .ics 同步至 iPhone 行事曆</strong>」，一鍵加入行事曆鬧鈴！
+            </div>
+          </div>
+
+          <!-- 2. 體重與每日喝水目標 -->
+          <div class="card">
+            <h3>⚖️ 體重目標與預設開始時間</h3>
+            <form id="settingsBodyForm" class="settings-form">
+              <div class="form-grid-2">
+                <div class="form-group">
+                  <label for="setWeightKg">目前體重（kg）</label>
+                  <input id="setWeightKg" type="number" step="0.5" min="20" max="250" required />
+                </div>
+                <div class="form-group">
+                  <label for="setDailyGoalMl">每日喝水目標（ml）</label>
+                  <input id="setDailyGoalMl" type="number" step="50" min="500" max="8000" required />
+                </div>
+              </div>
+
+              <label class="checkbox-row">
+                <input id="setUseFormula" type="checkbox" checked />
+                <span>自動依「體重 × 50 ml」規則計算每日目標</span>
+              </label>
+
+              <label class="checkbox-row">
+                <input id="setRebalanceSlots" type="checkbox" checked />
+                <span>儲存目標時，同步按比例重新分配上班日與平日各時段水量</span>
+              </label>
+
+              <div class="form-grid-2" style="margin-top: 12px;">
+                <div class="form-group">
+                  <label for="setWorkdayStart">上班日開始喝水時間</label>
+                  <input id="setWorkdayStart" type="time" />
+                </div>
+                <div class="form-group">
+                  <label for="setWeekdayStart">平日開始喝水時間</label>
+                  <input id="setWeekdayStart" type="time" />
+                </div>
+              </div>
+
+              <div class="form-actions-end">
+                <button type="submit" class="btn btn-primary">儲存身體與時間設定</button>
+              </div>
+            </form>
+          </div>
+
+          <!-- 3. 私人密碼與帳號安全 -->
+          <div class="card">
+            <h3>🔒 私人密碼與安全管理</h3>
+            <form id="changePasswordForm" class="settings-form">
+              <div class="form-group">
+                <label for="secDisplayName">私人名稱</label>
+                <input id="secDisplayName" type="text" maxlength="24" required />
+              </div>
+              <div class="form-grid-2">
+                <div class="form-group">
+                  <label for="secCurrentPw">目前密碼（驗證身分）</label>
+                  <input id="secCurrentPw" type="password" required placeholder="請輸入目前密碼" />
+                </div>
+                <div class="form-group">
+                  <label for="secNewPw">新密碼（若不更換可留空）</label>
+                  <input id="secNewPw" type="password" minlength="4" placeholder="至少 4 碼" />
+                </div>
+              </div>
+              <div class="form-actions-between">
+                <button type="button" id="settingsLogoutBtn" class="btn btn-danger-outline">🔒 立即鎖定並登出</button>
+                <button type="submit" class="btn btn-primary">更新名稱／密碼</button>
+              </div>
+            </form>
+          </div>
+
+          <!-- 4. 本機資料備份 -->
+          <div class="card">
+            <h3>💾 永久資料備份</h3>
+            <p class="setting-desc" id="dbPathInfo">本機資料庫：載入中...</p>
+            <div class="setting-actions-grid" style="margin-top: 12px;">
+              <a href="./api/export/csv" data-export="csv" class="btn btn-outline" download="water-drop-history.csv">下載 CSV 紀錄表</a>
+              <a href="./api/export/json" data-export="json" class="btn btn-outline" download="water-drop-backup.json">下載完整 JSON 備份</a>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <!-- 桌機版右下角固定設定懸浮按鈕 -->
+    <button id="floatingSettingsBtn" class="floating-settings-btn" data-tab="settings" title="開啟設定與提醒測試">
+      <span class="fsb-icon">⚙️</span>
+      <span class="fsb-label">設定</span>
+    </button>
+
+    <!-- 手機版底部導覽列（最右下角固定為「設定」） -->
+    <nav class="bottom-nav" aria-label="行動導覽">
+      <button class="bnav-item active" data-tab="card">
+        <span>💧</span><small>集點卡</small>
+      </button>
+      <button class="bnav-item" data-tab="schedule">
+        <span>🗓️</span><small>排程</small>
+      </button>
+      <button class="bnav-item" data-tab="history">
+        <span>📜</span><small>紀錄</small>
+      </button>
+      <button class="bnav-item" data-tab="settings">
+        <span>⚙️</span><small>設定</small>
+      </button>
+    </nav>
+  </div>
+
+  <!-- ==================== 彈窗 A：初次體重與開始時間設定引導 ==================== -->
+  <div id="onboardingModal" class="modal-overlay hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-lg">
+      <div class="modal-header">
+        <div>
+          <span class="private-pill">💧 初次啟動引導</span>
+          <h2>歡迎來到「水滴集點卡」</h2>
+          <p>請輸入您的體重與開始喝水時間，系統將自動依「體重 × 50 ml」建立您的專屬集點排程。</p>
+        </div>
+      </div>
+
+      <form id="onboardingForm" class="modal-body">
+        <div class="weight-hero-box">
+          <div class="form-group">
+            <label for="obWeightKg">您的體重（kg）</label>
+            <input id="obWeightKg" type="number" step="0.5" min="20" max="250" value="60" required />
+          </div>
+          <div class="weight-calc-result">
+            <span>每日建議喝水目標（體重 × 50 ml）</span>
+            <strong id="obGoalPreview">3,000 ml</strong>
+          </div>
+        </div>
+
+        <div class="form-grid-2">
+          <div class="sub-box">
+            <h4>💼 上班日預設排程</h4>
+            <div class="form-group">
+              <label for="obWorkStart">開始喝水時間</label>
+              <input id="obWorkStart" type="time" value="08:30" required />
+            </div>
+            <div class="form-grid-2">
+              <div class="form-group">
+                <label for="obWorkInterval">間隔（分）</label>
+                <input id="obWorkInterval" type="number" min="30" max="240" step="15" value="60" required />
+              </div>
+              <div class="form-group">
+                <label for="obWorkCount">每日次數</label>
+                <input id="obWorkCount" type="number" min="3" max="14" value="8" required />
+              </div>
+            </div>
+          </div>
+
+          <div class="sub-box">
+            <h4>☀️ 平日（休假）預設排程</h4>
+            <div class="form-group">
+              <label for="obWeekStart">開始喝水時間</label>
+              <input id="obWeekStart" type="time" value="09:30" required />
+            </div>
+            <div class="form-grid-2">
+              <div class="form-group">
+                <label for="obWeekInterval">間隔（分）</label>
+                <input id="obWeekInterval" type="number" min="30" max="240" step="15" value="60" required />
+              </div>
+              <div class="form-group">
+                <label for="obWeekCount">每日次數</label>
+                <input id="obWeekCount" type="number" min="3" max="14" value="8" required />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <p class="modal-tip">進入後可隨時在「提醒排程」標記上班日無法喝水的時段（下時段自動雙倍補水），也能在「喝水紀錄」補登先前喝水資訊。</p>
+
+        <div class="modal-footer">
+          <button type="submit" class="btn btn-primary btn-lg btn-block">完成設定，開始我的水滴集點！</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== 彈窗 B：補記先前喝水資訊 / 編輯紀錄 ==================== -->
+  <div id="backfillModal" class="modal-overlay hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header-row">
+        <h3 id="backfillModalTitle">＋ 補記先前喝水資訊</h3>
+        <button id="closeBackfillModalBtn" class="btn-icon-ghost" aria-label="關閉">✕</button>
+      </div>
+      <form id="backfillForm" class="modal-body">
+        <input type="hidden" id="bfEditId" value="" />
+        <div class="quick-date-row" id="bfQuickDateRow">
+          <span>快速選日期：</span>
+          <button type="button" class="btn-chip" data-days-ago="0">今天</button>
+          <button type="button" class="btn-chip" data-days-ago="1">昨天</button>
+          <button type="button" class="btn-chip" data-days-ago="2">前天</button>
+          <button type="button" class="btn-chip" data-days-ago="3">3 天前</button>
+        </div>
+
+        <div class="form-grid-2">
+          <div class="form-group">
+            <label for="bfDateTrigger">喝水日期（點擊選擇）</label>
+            <input type="hidden" id="bfDate" required />
+            <button type="button" id="bfDateTrigger" class="picker-trigger-btn">
+              <span class="picker-trigger-val" id="bfDateDisplay">📅 請選擇日期</span>
+              <span class="picker-trigger-arrow">▾</span>
+            </button>
+          </div>
+          <div class="form-group">
+            <label for="bfTimeTrigger">喝水時間（點擊選擇）</label>
+            <input type="hidden" id="bfTime" required />
+            <button type="button" id="bfTimeTrigger" class="picker-trigger-btn">
+              <span class="picker-trigger-val" id="bfTimeDisplay">🕒 10:00</span>
+              <span class="picker-trigger-arrow">▾</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="bfAmountMl">喝水量（ml，點擊下方按鍵累加）</label>
+          <div class="quick-ml-row">
+            <button type="button" class="btn-chip btn-chip-add" data-bf-ml="50">+50ml</button>
+            <button type="button" class="btn-chip btn-chip-add" data-bf-ml="100">+100ml</button>
+            <button type="button" class="btn-chip btn-chip-add" data-bf-ml="200">+200ml</button>
+            <button type="button" class="btn-chip btn-chip-add" data-bf-ml="500">+500ml</button>
+            <button type="button" class="btn-chip btn-chip-add" data-bf-ml="1000">+1000ml</button>
+            <button type="button" id="bfResetMlBtn" class="btn-chip btn-chip-reset" title="將水量歸零">歸零</button>
+          </div>
+          <input id="bfAmountMl" type="number" min="10" max="5000" step="10" value="0" placeholder="請點擊上方按鍵累加或直接輸入 ml" required />
+        </div>
+
+        <div class="form-group">
+          <label class="checkbox-row">
+            <input id="bfIsDouble" type="checkbox" />
+            <span>⚡ 標記為雙倍補水</span>
+          </label>
+        </div>
+
+        <div class="form-group">
+          <label for="bfNote">備註說明（選填）</label>
+          <input id="bfNote" type="text" maxlength="80" placeholder="例如：昨天下午開完會補喝、先前喝水補登" />
+        </div>
+
+        <div class="modal-footer-row">
+          <button type="button" id="cancelBackfillBtn" class="btn btn-outline">取消</button>
+          <button type="submit" class="btn btn-primary" id="bfSubmitBtn">永久儲存紀錄</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== 彈窗 B-1：喝水日期月曆選擇視窗 ==================== -->
+  <div id="datePickerModal" class="modal-overlay picker-overlay hidden" role="dialog" aria-modal="true">
+    <div class="modal-card picker-modal-card">
+      <div class="modal-header-row">
+        <h3>📅 選擇喝水日期</h3>
+        <button type="button" id="closeDatePickerBtn" class="btn-icon-ghost" aria-label="關閉">✕</button>
+      </div>
+      <div class="cal-header">
+        <button type="button" id="calPrevMonthBtn" class="btn btn-outline btn-sm" aria-label="上個月">◀</button>
+        <strong id="calMonthLabel" class="cal-month-label">2026年 12月</strong>
+        <button type="button" id="calNextMonthBtn" class="btn btn-outline btn-sm" aria-label="下個月">▶</button>
+      </div>
+      <div class="cal-weekdays">
+        <span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span>
+      </div>
+      <div id="calDaysGrid" class="cal-days-grid"></div>
+      <div class="picker-quick-footer">
+        <button type="button" class="btn-chip" data-cal-quick="0">今天</button>
+        <button type="button" class="btn-chip" data-cal-quick="1">昨天</button>
+        <button type="button" class="btn-chip" data-cal-quick="2">前天</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 彈窗 B-2：喝水時間選擇視窗 ==================== -->
+  <div id="timePickerModal" class="modal-overlay picker-overlay hidden" role="dialog" aria-modal="true">
+    <div class="modal-card picker-modal-card">
+      <div class="modal-header-row">
+        <h3>🕒 選擇喝水時間</h3>
+        <button type="button" id="closeTimePickerBtn" class="btn-icon-ghost" aria-label="關閉">✕</button>
+      </div>
+      <div class="time-preview-box">
+        <span class="time-preview-big" id="tpPreviewVal">10:00</span>
+        <button type="button" id="tpNowBtn" class="btn btn-soft-primary btn-sm">套用現在時間</button>
+      </div>
+      <div class="tp-section">
+        <div class="tp-label">選擇小時（時）</div>
+        <div id="tpHoursGrid" class="tp-hours-grid"></div>
+      </div>
+      <div class="tp-section">
+        <div class="tp-label">選擇分鐘（分）</div>
+        <div id="tpMinsGrid" class="tp-mins-grid"></div>
+      </div>
+      <div class="modal-footer-row" style="margin-top: 14px;">
+        <button type="button" id="cancelTimePickerBtn" class="btn btn-outline">取消</button>
+        <button type="button" id="confirmTimePickerBtn" class="btn btn-primary">確認時間</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 彈窗 C：今日集滿 8 點專屬鼓勵小卡 ==================== -->
+  <div id="encouragementModal" class="modal-overlay hidden" role="dialog" aria-modal="true">
+    <div class="modal-card encouragement-card">
+      <div class="enc-confetti" aria-hidden="true">
+        <span>🎉</span><span>💧</span><span>✨</span><span>🌟</span><span>💧</span>
+      </div>
+      <div class="enc-badge" id="encBadge">🎉 今日集滿 8 點！</div>
+      <h2 class="enc-title" id="encTitle">今日 8 點水滴集點卡達成</h2>
+      <div class="enc-quote-box">
+        <span class="enc-quote-mark">“</span>
+        <p class="enc-quote-text" id="encQuoteText">每一滴水，都是你溫柔照顧自己的證明！</p>
+      </div>
+      <div class="enc-meta" id="encMeta">今日達 8 點解鎖 · 明日 00:00 重新集點</div>
+
+      <div id="encHistoryWrap" class="enc-history-wrap hidden">
+        <div class="enc-history-title">💌 歷次收集的 8 點鼓勵語錄</div>
+        <div id="encHistoryList" class="enc-history-list"></div>
+      </div>
+
+      <div id="encSecretWrap" class="enc-secret-wrap hidden"></div>
+
+      <div class="modal-footer" style="margin-top: 14px;">
+        <button type="button" id="closeEncouragementBtn" class="btn btn-primary btn-lg btn-block">收下這份鼓勵，繼續加油 💧</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 全螢幕物理灑花畫布 -->
+  <canvas id="confettiCanvas" class="confetti-canvas hidden" aria-hidden="true"></canvas>
+
+  <!-- 隱藏獎勵灑花提醒視窗（未達標前完全不顯示） -->
+  <div id="hiddenRewardModal" class="modal-overlay hidden-reward-overlay hidden" role="dialog" aria-modal="true">
+    <div class="modal-card hidden-reward-card">
+      <div class="hr-sheen" aria-hidden="true"></div>
+      <div class="hr-emblem-stage" aria-hidden="true">
+        <div class="hr-halo"></div>
+        <div class="hr-gift-orb">🎁</div>
+      </div>
+      <div class="hr-pill" id="hrPill">✨ SECRET REWARD ✨</div>
+      <div class="hr-voucher-box">
+        <div class="hr-voucher-kicker">VIP 專屬獎勵券</div>
+        <h2 class="hr-title" id="hrTitle"></h2>
+        <div class="hr-divider"><span>✦</span></div>
+        <div class="hr-note-pill" id="hrNote"></div>
+      </div>
+      <div class="hr-actions">
+        <button type="button" id="hrReplayConfettiBtn" class="btn hr-btn-ghost">🎉 再灑一次花</button>
+        <button type="button" id="closeHiddenRewardBtn" class="btn hr-btn-primary">💖 收下這份驚喜</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="./local-backend.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
