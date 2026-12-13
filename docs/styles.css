@@ -237,7 +237,7 @@ html, body {
   width: 100%;
 }
 
-.auth-logo > div {
+.auth-logo > div:not(.logo-drop) {
   min-width: 0;
   flex: 1;
 }
