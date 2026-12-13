@@ -472,60 +472,110 @@
     sessionStorage.removeItem(SESSION_KEY);
   }
 
-  function computeEffectiveSchedule(slots, deferredIdsSet) {
+  function computeEffectiveSchedule(slots, deferredIdsSet, slotLogMap = null) {
     const ordered = [...(slots || [])].sort((a, b) =>
       String(a.time_str).localeCompare(String(b.time_str)) || a.sort_order - b.sort_order || a.id - b.id
     );
-    let carryMl = 0;
-    let carryCount = 0;
-    let carryFrom = [];
     const result = ordered.map((s) => {
       const isTemp = deferredIdsSet.has(s.id);
       const isBlocked = !!s.cannot_drink || isTemp;
-      const item = {
+      const isStamped = !!(slotLogMap && slotLogMap.has(s.id));
+      return {
         ...s,
         cannot_drink: !!s.cannot_drink,
         is_temp_deferred: isTemp,
         is_blocked: isBlocked,
         carried_ml: 0,
         carried_from: [],
+        redistributed_count: 0,
+        is_redistributed: false,
         is_double: false,
-        multiplier: 1,
-        effective_ml: Number(s.base_ml) || 0,
+        multiplier: isBlocked ? 0 : 1,
+        effective_ml: isBlocked ? 0 : Number(s.base_ml) || 0,
         trailing_note: "",
+        _isStamped: isStamped,
       };
-      if (isBlocked) {
-        item.effective_ml = 0;
-        item.multiplier = 0;
-        carryMl += Number(s.base_ml) || 0;
-        carryCount += 1;
-        carryFrom.push(s.time_str);
-      } else if (carryCount > 0) {
-        item.carried_ml = carryMl;
-        item.carried_from = [...carryFrom];
-        item.effective_ml = (Number(s.base_ml) || 0) + carryMl;
-        item.multiplier = 1 + carryCount;
-        item.is_double = true;
-        carryMl = 0;
-        carryCount = 0;
-        carryFrom = [];
-      }
-      return item;
     });
 
-    if (carryCount > 0) {
-      for (let i = result.length - 1; i >= 0; i--) {
-        if (!result[i].is_blocked) {
-          result[i].carried_ml += carryMl;
-          result[i].carried_from = result[i].carried_from.concat(carryFrom);
-          result[i].effective_ml += carryMl;
-          result[i].multiplier += carryCount;
-          result[i].is_double = true;
-          result[i].trailing_note = "含後續無法喝水時段預先補水";
-          break;
+    // 正向掃描：將每次無法喝水的水量平均分配至後續剩餘尚未喝水的次數
+    let pendingMl = 0;
+    let pendingFrom = [];
+
+    for (let idx = 0; idx < result.length; idx++) {
+      const item = result[idx];
+      if (item.is_blocked) {
+        pendingMl += Number(item.base_ml) || 0;
+        pendingFrom.push(item.time_str);
+        let afterOpen = 0;
+        for (let j = idx + 1; j < result.length; j++) {
+          if (!result[j].is_blocked && !result[j]._isStamped) afterOpen += 1;
+        }
+        item.redistributed_count = afterOpen;
+        continue;
+      }
+
+      if (pendingMl <= 0) continue;
+
+      if (item._isStamped) {
+        const lg = slotLogMap.get(item.id);
+        const extraDrank = Math.min(pendingMl, Math.max(0, (Number(lg?.amount_ml) || 0) - (Number(item.base_ml) || 0)));
+        if (extraDrank > 0) {
+          item.carried_ml += extraDrank;
+          pendingFrom.forEach((tStr) => {
+            if (!item.carried_from.includes(tStr)) item.carried_from.push(tStr);
+          });
+          item.effective_ml += extraDrank;
+          item.is_redistributed = true;
+          pendingMl -= extraDrank;
+        }
+        continue;
+      }
+
+      let remOpen = 0;
+      for (let j = idx; j < result.length; j++) {
+        if (!result[j].is_blocked && !result[j]._isStamped) remOpen += 1;
+      }
+      if (remOpen > 0) {
+        const share = Math.floor(pendingMl / remOpen) + (pendingMl % remOpen > 0 ? 1 : 0);
+        item.carried_ml += share;
+        pendingFrom.forEach((tStr) => {
+          if (!item.carried_from.includes(tStr)) item.carried_from.push(tStr);
+        });
+        item.effective_ml += share;
+        item.is_redistributed = item.carried_ml > 0;
+        pendingMl -= share;
+        if (pendingMl <= 0) {
+          pendingMl = 0;
+          pendingFrom = [];
         }
       }
     }
+
+    // 若排程尾端仍有無法喝水時段，平均分配至今日其他尚未喝水的可飲用時段
+    if (pendingMl > 0) {
+      const openTargets = result.filter((it) => !it.is_blocked && !it._isStamped);
+      if (openTargets.length > 0) {
+        openTargets.forEach((it, k) => {
+          const rem = openTargets.length - k;
+          const share = Math.floor(pendingMl / rem) + (pendingMl % rem > 0 ? 1 : 0);
+          it.carried_ml += share;
+          pendingFrom.forEach((tStr) => {
+            if (!it.carried_from.includes(tStr)) it.carried_from.push(tStr);
+          });
+          it.effective_ml += share;
+          it.is_redistributed = it.carried_ml > 0;
+          it.trailing_note = "含無法喝水時段均分補水";
+          pendingMl -= share;
+        });
+        result.forEach((it) => {
+          if (it.is_blocked && it.redistributed_count === 0) {
+            it.redistributed_count = openTargets.length;
+          }
+        });
+      }
+    }
+
+    result.forEach((it) => delete it._isStamped);
     return result;
   }
 
@@ -626,7 +676,6 @@
     const activeMode = ov.mode_override || defaultMode;
     const deferredSet = new Set(ov.deferred_slot_ids || []);
     const rawSlots = activeMode === "workday" || activeMode === "weekday" ? db.slots[activeMode] : [];
-    const computed = computeEffectiveSchedule(rawSlots, deferredSet);
 
     const dayLogs = db.logs
       .filter((l) => l.date_str === dateStr)
@@ -635,6 +684,8 @@
     dayLogs.forEach((lg) => {
       if (lg.slot_id != null) slotLogMap.set(Number(lg.slot_id), lg);
     });
+
+    const computed = computeEffectiveSchedule(rawSlots, deferredSet, slotLogMap);
 
     computed.forEach((sl) => {
       const lg = slotLogMap.get(sl.id) || null;
@@ -967,12 +1018,15 @@
       if (target.is_blocked) throw new Error("此時段已標記無法喝水。");
 
       const amountMl = Number(body.amount_ml || target.effective_ml);
-      const multiplier = Number(target.multiplier || 1);
-      const isDouble = target.is_double ? 1 : 0;
-      const points = Math.max(1, multiplier);
+      const multiplier = Math.max(1, Number(target.multiplier || 1));
+      const isDouble = 0;
+      const points = 1;
+      const carried = Number(target.carried_ml || 0);
       const note =
         String(body.note || "").trim() ||
-        (isDouble ? `${target.label}（雙倍補水 ×${multiplier}）` : target.label || `${target.time_str} 定時喝水`);
+        (carried > 0
+          ? `${target.label || "定時喝水"}（含均分 +${carried}ml）`
+          : target.label || `${target.time_str} 定時喝水`);
 
       const log = {
         id: db.logSeq++,
@@ -1007,8 +1061,18 @@
       const defer = body.defer !== false;
       const ov = db.daily_overrides[dateS] || { mode_override: null, deferred_slot_ids: [] };
       const set = new Set(ov.deferred_slot_ids || []);
-      if (defer) set.add(slotId);
-      else set.delete(slotId);
+      if (defer) {
+        const curDay = buildDayPayload(db, dateS);
+        const remainingOther = (curDay.slots || []).filter(
+          (s) => s.id !== slotId && !s.is_blocked && !s.stamped
+        );
+        if (remainingOther.length === 0) {
+          throw new Error("這已經是今日最後一次尚未喝水的時段，已無其他剩餘次數可平均分配囉！");
+        }
+        set.add(slotId);
+      } else {
+        set.delete(slotId);
+      }
       ov.deferred_slot_ids = Array.from(set).sort((a, b) => a - b);
       db.daily_overrides[dateS] = ov;
       saveDb(db);

@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=14" />
+  <link rel="stylesheet" href="./styles.css?v=15" />
 </head>
 <body>
   <!-- 頂部即時喝水提醒橫幅 -->
@@ -105,7 +105,7 @@
 
       <div class="auth-features">
         <div class="auth-feat-item"><span>⚖️</span> 體重 × 50ml</div>
-        <div class="auth-feat-item"><span>⚡</span> 上班日雙倍補水</div>
+        <div class="auth-feat-item"><span>💧</span> 無法喝水自動均分</div>
         <div class="auth-feat-item"><span>📜</span> 永久紀錄與補登</div>
       </div>
     </div>
@@ -429,9 +429,9 @@
             </div>
 
             <div class="double-rule-banner" id="workdayDoubleHint">
-              <span>⚡</span>
+              <span>💧</span>
               <div>
-                <strong>上班中雙倍補水規則：</strong>若特定時段開會或忙碌「無法喝水」，勾選後水量會自動併入下一時段並以<strong>雙倍補水（×2）</strong>提醒。
+                <strong>無法喝水自動均分規則：</strong>若特定時段開會或忙碌「無法喝水」，勾選後該次水量會自動<strong>平均分配至今日剩餘喝水次數</strong>（不會集中加倍在單一次）。
               </div>
             </div>
 
@@ -559,7 +559,7 @@
 
             <div class="setting-actions-grid" style="margin-top: 14px;">
               <button type="button" id="ntfyTestNormalBtn" class="btn btn-soft-primary">📲 立即測試 ntfy 推播</button>
-              <button type="button" id="ntfyTestDoubleBtn" class="btn btn-amber">⚡ 測試雙倍補水 ntfy 推播</button>
+              <button type="button" id="ntfyTestDoubleBtn" class="btn btn-amber">💧 測試均分補水 ntfy 推播</button>
               <button type="button" id="ntfyTestDelayedBtn" class="btn btn-outline">⏱ 預約 15 秒後鎖屏推播</button>
               <button type="button" id="ntfySyncScheduleBtn" class="btn btn-primary">⏰ 同步未來 3 天排程至 ntfy 雲端</button>
             </div>
@@ -570,7 +570,7 @@
               <strong>🍎 iPhone 串接 ntfy 三步驟：</strong><br />
               1. 到 App Store 免費下載官方 <strong>ntfy</strong> App。<br />
               2. 打開 ntfy 點右上角 <strong>＋</strong> → 貼上您設定的「專屬私密頻道名稱」訂閱並允許通知。<br />
-              3. 回到這裡點「<strong>⏱ 預約 15 秒後鎖屏推播</strong>」並立刻鎖上螢幕實測；確認收到後再點「<strong>⏰ 同步未來 3 天排程至 ntfy 雲端</strong>」，即使關掉網頁也能在每個喝水與雙倍補水時段準時推播！
+              3. 回到這裡點「<strong>⏱ 預約 15 秒後鎖屏推播</strong>」並立刻鎖上螢幕實測；確認收到後再點「<strong>⏰ 同步未來 3 天排程至 ntfy 雲端</strong>」，即使關掉網頁也能在每個喝水與均分補水時段準時推播！
             </div>
           </div>
 
@@ -594,7 +594,7 @@
 
             <div class="setting-actions-grid">
               <button id="testNormalReminderBtn" class="btn btn-soft-primary">💧 測試畫面一般提醒</button>
-              <button id="testDoubleReminderBtn" class="btn btn-amber">⚡ 測試畫面雙倍補水提醒</button>
+              <button id="testDoubleReminderBtn" class="btn btn-amber">💧 測試畫面均分補水提醒</button>
               <button id="requestNotifPermBtn" class="btn btn-outline">🖥 開啟瀏覽器系統通知</button>
               <button id="testDelayedNotifBtn" class="btn btn-outline">⏱ 5 秒後測試畫面通知</button>
             </div>
@@ -862,7 +862,7 @@
         <div class="form-group">
           <label class="checkbox-row">
             <input id="bfIsDouble" type="checkbox" />
-            <span>⚡ 標記為雙倍補水</span>
+            <span>💧 標記為均分補水紀錄</span>
           </label>
         </div>
 
@@ -981,7 +981,7 @@
     </div>
   </div>
 
-  <script src="./local-backend.js?v=14"></script>
-  <script src="./app.js?v=14"></script>
+  <script src="./local-backend.js?v=15"></script>
+  <script src="./app.js?v=15"></script>
 </body>
 </html>

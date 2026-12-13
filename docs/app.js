@@ -872,18 +872,19 @@
 
     const upcoming = pending.find((sl) => hhmmToMin(sl.time_str) >= nowMin) || pending[0];
     const diff = hhmmToMin(upcoming.time_str) - nowMin;
-    bar.classList.toggle("is-double", !!upcoming.is_double);
+    const hasCarried = (upcoming.carried_ml || 0) > 0;
+    bar.classList.toggle("is-double", hasCarried);
 
     if (diff < 0) {
-      txt.textContent = upcoming.is_double
-        ? `⚡ 待補水時段 ${upcoming.time_str}（雙倍補水 ×${upcoming.multiplier} · ${upcoming.effective_ml} ml）尚未蓋章！`
+      txt.textContent = hasCarried
+        ? `💧 待補水時段 ${upcoming.time_str}（${upcoming.effective_ml} ml，含均分 +${upcoming.carried_ml} ml）尚未蓋章！`
         : `💧 時段 ${upcoming.time_str}（${upcoming.effective_ml} ml）已到點，記得喝水蓋章喔！`;
     } else {
       const h = Math.floor(diff / 60);
       const m = diff % 60;
       const countdown = h > 0 ? `${h} 小時 ${m} 分後` : m === 0 ? "就是現在" : `${m} 分鐘後`;
-      txt.textContent = upcoming.is_double
-        ? `⚡ 下一次提醒：${upcoming.time_str}（${countdown}）— 雙倍補水 ×${upcoming.multiplier} 共 ${upcoming.effective_ml} ml！`
+      txt.textContent = hasCarried
+        ? `💧 下一次提醒：${upcoming.time_str}（${countdown}）— ${upcoming.effective_ml} ml（含均分 +${upcoming.carried_ml} ml）`
         : `下一次提醒：${upcoming.time_str}（${countdown}）— ${upcoming.label || "定時喝水"} ${upcoming.effective_ml} ml`;
     }
   }
@@ -945,28 +946,34 @@
         const pMeta = PHASE_META[phase] || PHASE_META.during_work;
         const isLast = idx === t.slots.length - 1;
         const isArmed = state.armedStampSlotId === slot.id;
+        const hasCarried = (slot.carried_ml || 0) > 0;
         const cls = [
           "cute-stamp-node",
           `phase-${phase}`,
           slot.stamped ? "is-stamped" : "",
-          !slot.stamped && slot.is_double ? "is-double" : "",
+          !slot.stamped && hasCarried ? "is-double" : "",
           slot.is_blocked ? "is-blocked" : "",
         ]
           .filter(Boolean)
           .join(" ");
 
-        const phasePillHtml = slot.is_double && !slot.stamped
-          ? `<span class="cute-phase-pill double">⚡ 雙倍×${slot.multiplier}</span>`
+        const phasePillHtml = hasCarried && !slot.stamped
+          ? `<span class="cute-phase-pill double">💧 均分 +${slot.carried_ml}ml</span>`
           : `<span class="cute-phase-pill ${phase}">${pMeta.short}</span>`;
 
         let bodyHtml = "";
         if (slot.is_blocked) {
+          const distCount = Number(slot.redistributed_count) || 0;
+          const distText =
+            distCount > 0
+              ? `原 ${slot.base_ml}ml 已平均分配至剩餘 ${distCount} 次`
+              : `原 ${slot.base_ml}ml 已平均分配至今日剩餘次數`;
           bodyHtml = `
             <div class="cute-time-ml">
               <span class="cute-time">${escapeHtml(slot.time_str)}</span>
-              <span class="cute-ml">順延</span>
+              <span class="cute-ml">均分</span>
             </div>
-            <div class="cute-slot-sub">原 ${slot.base_ml}ml 已併入下格雙倍補水</div>
+            <div class="cute-slot-sub">${distText}</div>
             <div class="stamp-actions">
               ${
                 slot.is_temp_deferred
@@ -1011,24 +1018,24 @@
               <span class="cute-time">${escapeHtml(slot.time_str)}</span>
               <span class="cute-ml">${formatNumber(slot.effective_ml)}ml</span>
             </div>
-            <div class="cute-slot-sub">${escapeHtml(slot.label || "定時喝水")}${slot.is_double ? `（含順延+${slot.carried_ml}ml）` : ""}</div>
+            <div class="cute-slot-sub">${escapeHtml(slot.label || "定時喝水")}${hasCarried ? `（含均分 +${slot.carried_ml}ml）` : ""}</div>
             ${isLast ? `<span class="cute-goal-flag">🏁 22:00前達標</span>` : ""}
             <div class="stamp-actions">
               <div class="stamp-circle-wrap">
-                <button type="button" class="stamp-circle-btn ${slot.is_double ? "is-double" : ""} ${isArmed ? "confirm-armed" : ""}" data-action="stamp" data-slot-id="${slot.id}" aria-label="連按兩次蓋章喝水">
+                <button type="button" class="stamp-circle-btn ${isArmed ? "confirm-armed" : ""}" data-action="stamp" data-slot-id="${slot.id}" aria-label="連按兩次蓋章喝水">
                   ${
                     isArmed
                       ? `<span class="stamp-armed-icon">👆</span>
                          <span class="stamp-btn-text">再按一次</span>
                          <span class="stamp-btn-pts">確認蓋章</span>`
-                      : `${getKawaiiDropSvg(slot.is_double)}
-                         <span class="stamp-btn-text">${slot.is_double ? "雙倍蓋章" : "點我蓋章"}</span>
-                         <span class="stamp-btn-pts">連按2次 · +${slot.is_double ? slot.multiplier : 1}點</span>`
+                      : `${getKawaiiDropSvg(false)}
+                         <span class="stamp-btn-text">點我蓋章</span>
+                         <span class="stamp-btn-pts">連按2次 · +1點</span>`
                   }
                 </button>
               </div>
               <button class="btn-defer-subtle" data-action="defer" data-slot-id="${slot.id}">
-                ⏸ 無法喝(順延雙倍)
+                ⏸ 無法喝（均分剩餘）
               </button>
             </div>
           `;
@@ -1068,33 +1075,45 @@
     const ordered = rawSlots
       .map((s, idx) => ({ ...s, _idx: idx }))
       .sort((a, b) => String(a.time_str).localeCompare(String(b.time_str)));
-    let carryMl = 0;
-    let carryCount = 0;
-    const out = ordered.map((s) => {
-      const item = { ...s, effective_ml: Number(s.base_ml) || 0, is_double: false, multiplier: 1 };
-      if (s.cannot_drink) {
-        item.effective_ml = 0;
-        item.multiplier = 0;
-        carryMl += Number(s.base_ml) || 0;
-        carryCount += 1;
-      } else if (carryCount > 0) {
-        item.effective_ml = (Number(s.base_ml) || 0) + carryMl;
-        item.multiplier = 1 + carryCount;
-        item.is_double = true;
-        carryMl = 0;
-        carryCount = 0;
+    const out = ordered.map((s) => ({
+      ...s,
+      effective_ml: s.cannot_drink ? 0 : Number(s.base_ml) || 0,
+      carried_ml: 0,
+      is_redistributed: false,
+      is_double: false,
+      multiplier: s.cannot_drink ? 0 : 1,
+    }));
+
+    let pendingMl = 0;
+    for (let i = 0; i < out.length; i++) {
+      if (out[i].cannot_drink) {
+        pendingMl += Number(out[i].base_ml) || 0;
+        continue;
       }
-      return item;
-    });
-    if (carryCount > 0) {
-      for (let i = out.length - 1; i >= 0; i--) {
-        if (!out[i].cannot_drink) {
-          out[i].effective_ml += carryMl;
-          out[i].multiplier += carryCount;
-          out[i].is_double = true;
-          break;
-        }
+      if (pendingMl <= 0) continue;
+      let remOpen = 0;
+      for (let j = i; j < out.length; j++) {
+        if (!out[j].cannot_drink) remOpen += 1;
       }
+      if (remOpen > 0) {
+        const share = Math.floor(pendingMl / remOpen) + (pendingMl % remOpen > 0 ? 1 : 0);
+        out[i].carried_ml += share;
+        out[i].effective_ml += share;
+        out[i].is_redistributed = out[i].carried_ml > 0;
+        pendingMl -= share;
+      }
+    }
+
+    if (pendingMl > 0) {
+      const openTargets = out.filter((it) => !it.cannot_drink);
+      openTargets.forEach((it, k) => {
+        const rem = openTargets.length - k;
+        const share = Math.floor(pendingMl / rem) + (pendingMl % rem > 0 ? 1 : 0);
+        it.carried_ml += share;
+        it.effective_ml += share;
+        it.is_redistributed = it.carried_ml > 0;
+        pendingMl -= share;
+      });
     }
     return out;
   }
@@ -1274,14 +1293,14 @@
       .map((s) => {
         const idx = s._idx;
         const ph = s.phase || "during_work";
-        const rowCls = ["sched-row", s.cannot_drink ? "is-blocked" : "", s.is_double ? "is-double" : ""]
+        const rowCls = ["sched-row", s.cannot_drink ? "is-blocked" : "", (s.carried_ml || 0) > 0 ? "is-double" : ""]
           .filter(Boolean)
           .join(" ");
         let tagHtml = `<span class="sched-preview-tag normal">實喝 ${s.effective_ml} ml</span>`;
         if (s.cannot_drink) {
-          tagHtml = `<span class="sched-preview-tag blocked">順延至下時段</span>`;
-        } else if (s.is_double) {
-          tagHtml = `<span class="sched-preview-tag double">⚡ 雙倍 ×${s.multiplier}：${s.effective_ml} ml</span>`;
+          tagHtml = `<span class="sched-preview-tag blocked">均分至剩餘次數</span>`;
+        } else if ((s.carried_ml || 0) > 0) {
+          tagHtml = `<span class="sched-preview-tag double">💧 含均分 +${s.carried_ml}ml：${s.effective_ml} ml</span>`;
         }
 
         return `
@@ -1302,7 +1321,7 @@
             </div>
             ${tagHtml}
             <div class="sched-row-actions">
-              <label class="cannot-toggle" title="開啟後此時段不提醒，水量併入下一時段雙倍補水">
+              <label class="cannot-toggle" title="開啟後此時段不提醒，該次水量平均分配至剩餘喝水次數">
                 <input type="checkbox" class="sched-input-cannot" ${s.cannot_drink ? "checked" : ""} />
                 <span>無法喝水</span>
               </label>
@@ -1571,24 +1590,25 @@
           const targetSec = Math.floor(targetDate.getTime() / 1000);
           if (targetSec < nowSec + 20 || targetSec > maxSec) continue;
 
-          const dedupKey = `${cfg.topic}|${dateStr}|${slot.time_str}|${slot.effective_ml}|${slot.is_double ? 2 : 1}`;
+          const hasCarried = (slot.carried_ml || 0) > 0;
+          const dedupKey = `${cfg.topic}|${dateStr}|${slot.time_str}|${slot.effective_ml}|${hasCarried ? 1 : 0}`;
           if (scheduledKeys.has(dedupKey)) {
             skippedCount += 1;
             continue;
           }
 
-          const title = slot.is_double
-            ? `⚡ 雙倍補水提醒！請喝 ${slot.effective_ml} ml（×${slot.multiplier}）`
+          const title = hasCarried
+            ? `💧 均分補水提醒！請喝 ${slot.effective_ml} ml（含均分 +${slot.carried_ml} ml）`
             : `💧 水滴提醒：喝水 ${slot.effective_ml} ml`;
-          const message = slot.is_double
-            ? `[${dateStr} ${slot.time_str}] ${slot.label || "定時補水"} — 因前一時段（${(slot.carried_from || []).join("、")}）無法喝水，本次需雙倍補水共 ${slot.effective_ml} ml！點此回集點卡蓋章。`
+          const message = hasCarried
+            ? `[${dateStr} ${slot.time_str}] ${slot.label || "定時補水"} — 因先前時段（${(slot.carried_from || []).join("、")}）無法喝水，水量已平均分配至剩餘次數，本次目標共 ${slot.effective_ml} ml！點此回集點卡蓋章。`
             : `[${dateStr} ${slot.time_str}] ${slot.label || "定時喝水"} — 目標 ${slot.effective_ml} ml，喝完點此回水滴集點卡蓋章集點！`;
 
           await sendNtfyPush({
             title,
             message,
-            priority: slot.is_double ? 4 : 3,
-            tags: slot.is_double ? ["zap", "droplet"] : ["droplet"],
+            priority: hasCarried ? 4 : 3,
+            tags: ["droplet"],
             delay: String(targetSec),
             cfgOverride: cfg,
           });
@@ -1871,10 +1891,11 @@
         if (state.notifiedSlots.has(key)) continue;
         state.notifiedSlots.add(key);
 
-        if (slot.is_double) {
+        const hasCarried = (slot.carried_ml || 0) > 0;
+        if (hasCarried) {
           showReminderBanner({
-            title: `⚡ 雙倍補水提醒！請喝 ${slot.effective_ml} ml（×${slot.multiplier}）`,
-            desc: `因前一時段（${slot.carried_from.join("、")}）無法喝水，本次需加倍補水！喝完立即蓋章集 ${slot.multiplier} 點。`,
+            title: `💧 均分補水提醒！目標 ${slot.effective_ml} ml（含均分 +${slot.carried_ml} ml）`,
+            desc: `因先前時段（${slot.carried_from.join("、")}）無法喝水，水量已平均分配至剩餘次數！喝完立即蓋章集點。`,
             isDouble: true,
             slotId: slot.id,
           });
@@ -1890,18 +1911,18 @@
         // 若已開啟 ntfy 且該時段尚未由雲端預約過，於前景到點時同步發送 ntfy 推播（僅靜態模式，避免與本機背景守護重複）
         if (state.backendMode === "static" && state.settings?.ntfy_enabled && state.settings?.ntfy_topic) {
           const topic = state.settings.ntfy_topic.trim();
-          const dedupKey = `${topic}|${todayDate}|${slot.time_str}|${slot.effective_ml}|${slot.is_double ? 2 : 1}`;
+          const dedupKey = `${topic}|${todayDate}|${slot.time_str}|${slot.effective_ml}|${hasCarried ? 1 : 0}`;
           const scheduled = getNtfyScheduledKeySet();
           if (!scheduled.has(dedupKey)) {
             scheduled.add(dedupKey);
             saveNtfyScheduledKeySet(scheduled);
             sendNtfyPush({
-              title: slot.is_double
-                ? `⚡ 雙倍補水提醒！請喝 ${slot.effective_ml} ml（×${slot.multiplier}）`
+              title: hasCarried
+                ? `💧 均分補水提醒！請喝 ${slot.effective_ml} ml（含均分 +${slot.carried_ml} ml）`
                 : `💧 水滴提醒：喝水 ${slot.effective_ml} ml`,
               message: `${slot.time_str} · ${slot.label || "定時喝水"} — 喝完點此回水滴集點卡蓋章！`,
-              priority: slot.is_double ? 4 : 3,
-              tags: slot.is_double ? ["zap", "droplet"] : ["droplet"],
+              priority: hasCarried ? 4 : 3,
+              tags: ["droplet"],
               cfgOverride: {
                 enabled: true,
                 server_url: state.settings.ntfy_server || "https://ntfy.sh",
@@ -2120,8 +2141,8 @@
           showToast(
             isLastCupSlot || remainingUnstamped === 0
               ? `🎉 太棒了！今日最後一杯喝水完成（${slot?.effective_ml || 0} ml）！`
-              : slot?.is_double
-              ? `⚡ 雙倍補水完成！已蓋章 +${slot.multiplier} 點（${slot.effective_ml} ml）`
+              : (slot?.carried_ml || 0) > 0
+              ? `💧 均分補水完成！已蓋章 +1 點（${slot.effective_ml} ml，含均分 +${slot.carried_ml} ml）`
               : `💧 蓋章成功！已記錄 ${slot?.effective_ml || 0} ml（永久保存）`,
             "success"
           );
@@ -2136,9 +2157,9 @@
           renderTodayCard();
           showToast(
             action === "defer"
-              ? "⚡ 已將此時段順延，下一個提醒時段將自動改為雙倍補水！"
+              ? "💧 已標記無法喝水，本次水量已平均分配至剩餘喝水次數！"
               : "已恢復此時段喝水排程",
-            "warn"
+            "info"
           );
         }
       } catch (err) {
@@ -2539,8 +2560,8 @@
 
     $("#testDoubleReminderBtn").addEventListener("click", () => {
       showReminderBanner({
-        title: "⚡ 雙倍補水測試提醒！（×2 · 700 ml）",
-        desc: "因為上一個上班日時段無法喝水，本次提醒自動加倍為雙倍水量並獲得 2 點水滴章！",
+        title: "💧 均分補水測試提醒！（420 ml，含均分 +70 ml）",
+        desc: "因為先前時段無法喝水，該次水量已平均分配至剩餘喝水次數，輕鬆補齊今日目標！",
         isDouble: true,
       });
     });
@@ -2669,13 +2690,13 @@
     $("#ntfyTestDoubleBtn").addEventListener("click", async () => {
       try {
         await sendNtfyPush({
-          title: "⚡ 雙倍補水 ntfy 測試！（×2 · 700 ml）",
-          message: "因為上一個上班日時段無法喝水，本次自動加倍為雙倍補水並獲得 2 點水滴章！",
+          title: "💧 均分補水 ntfy 測試！（420 ml，含均分 +70 ml）",
+          message: "因為先前時段無法喝水，該次水量已平均分配至今日剩餘喝水次數，喝完記得蓋章！",
           priority: 4,
-          tags: ["zap", "droplet"],
+          tags: ["droplet"],
         });
         playWaterDropSound(true);
-        showToast("⚡ 已送出雙倍補水 ntfy 推播！請查看您的手機", "success");
+        showToast("💧 已送出均分補水 ntfy 推播！請查看您的手機", "success");
       } catch (err) {
         showToast(err.message, "error");
       }

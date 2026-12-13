@@ -6,7 +6,7 @@
 - 私人密碼建立、登入、登出、修改密碼（PBKDF2-HMAC-SHA256 + HttpOnly Session Cookie）
 - 體重 × 50ml 每日喝水目標計算與初次引導
 - 上班日／平日獨立排程（自訂開始喝水時間、間隔、次數、每週提醒日）
-- 上班日「無法喝水」受限時段與當日臨時順延 → 自動計算下一時段雙倍補水
+- 當次「無法喝水」或臨時順延 → 自動將該次水量平均分配至今日剩餘尚未喝水的次數
 - 永久保存、永不重置的 SQLite 喝水集點紀錄與「補記先前喝水資訊」
 - CSV / JSON 紀錄匯出 & 手機行事曆 `.ics` 提醒檔匯出
 """
@@ -638,62 +638,109 @@ def get_slots_for_mode(conn: sqlite3.Connection, mode: str) -> list[dict[str, An
 def compute_effective_schedule(
     slots: list[dict[str, Any]],
     deferred_ids: set[int] | None = None,
+    slot_logs: dict[int, dict[str, Any]] | None = None,
 ) -> list[dict[str, Any]]:
     """
-    依時間順序計算每個時段的實際建議喝水量與雙倍補水狀態。
-    若某時段為固定「無法喝水」或今日臨時順延，其水量將自動累加入下一個可喝水時段（雙倍／累計補水）。
-    若最後一個時段無法喝，則回饋至前一個可喝水時段並標註說明。
+    依時間順序計算每個時段的實際建議喝水量。
+    若某時段為固定「無法喝水」或今日臨時無法飲水，其水量會平均分配至剩餘尚未喝水的次數
+    （而非加倍疊加於下一次），確保總喝水量精準達標。
     """
     deferred_ids = deferred_ids or set()
+    slot_logs = slot_logs or {}
     ordered = sorted(slots, key=lambda x: (x["time_str"], x["sort_order"], x["id"]))
     result: list[dict[str, Any]] = []
-    carry_ml = 0
-    carry_count = 0
-    carry_from: list[str] = []
 
     for s in ordered:
         is_temp_deferred = s["id"] in deferred_ids
         is_fixed_blocked = bool(s["cannot_drink"])
         is_blocked = is_fixed_blocked or is_temp_deferred
+        is_stamped = s["id"] in slot_logs
         item = dict(s)
         item["is_temp_deferred"] = is_temp_deferred
         item["is_blocked"] = is_blocked
         item["carried_ml"] = 0
         item["carried_from"] = []
+        item["redistributed_count"] = 0
+        item["is_redistributed"] = False
         item["is_double"] = False
-        item["multiplier"] = 1
-        item["effective_ml"] = s["base_ml"]
+        item["multiplier"] = 0 if is_blocked else 1
+        item["effective_ml"] = 0 if is_blocked else int(s["base_ml"])
         item["trailing_note"] = ""
-
-        if is_blocked:
-            item["effective_ml"] = 0
-            item["multiplier"] = 0
-            carry_ml += int(s["base_ml"])
-            carry_count += 1
-            carry_from.append(s["time_str"])
-        else:
-            if carry_count > 0:
-                item["carried_ml"] = carry_ml
-                item["carried_from"] = list(carry_from)
-                item["effective_ml"] = int(s["base_ml"]) + carry_ml
-                item["multiplier"] = 1 + carry_count
-                item["is_double"] = True
-                carry_ml = 0
-                carry_count = 0
-                carry_from = []
+        item["_is_stamped"] = is_stamped
         result.append(item)
 
-    # 若排程尾端仍有無法喝水時段，併入最後一個可喝水時段避免目標短少
-    if carry_count > 0:
-        for item in reversed(result):
-            if not item["is_blocked"]:
-                item["carried_ml"] += carry_ml
-                item["carried_from"] = item["carried_from"] + list(carry_from)
-                item["effective_ml"] += carry_ml
-                item["multiplier"] += carry_count
-                item["is_double"] = True
-                item["trailing_note"] = "含後續無法喝水時段預先補水"
-                break
+    # 正向掃描：將每次無法喝水的水量平均分配至後續剩餘未喝次數
+    pending_ml = 0
+    pending_from: list[str] = []
+
+    for idx, item in enumerate(result):
+        if item["is_blocked"]:
+            pending_ml += int(item["base_ml"])
+            pending_from.append(item["time_str"])
+            after_open = sum(
+                1
+                for j in range(idx + 1, len(result))
+                if not result[j]["is_blocked"] and not result[j]["_is_stamped"]
+            )
+            item["redistributed_count"] = after_open
+            continue
+
+        if pending_ml <= 0:
+            continue
+
+        if item["_is_stamped"]:
+            # 已蓋章的格子保留當初實際喝下的額外水量，避免重複分配
+            logged_ml = int(slot_logs[item["id"]]["amount_ml"])
+            extra_drank = min(pending_ml, max(0, logged_ml - int(item["base_ml"])))
+            if extra_drank > 0:
+                item["carried_ml"] += extra_drank
+                for t_str in pending_from:
+                    if t_str not in item["carried_from"]:
+                        item["carried_from"].append(t_str)
+                item["effective_ml"] += extra_drank
+                item["is_redistributed"] = True
+                pending_ml -= extra_drank
+            continue
+
+        rem_open = sum(
+            1
+            for j in range(idx, len(result))
+            if not result[j]["is_blocked"] and not result[j]["_is_stamped"]
+        )
+        if rem_open > 0:
+            share = pending_ml // rem_open + (1 if pending_ml % rem_open > 0 else 0)
+            item["carried_ml"] += share
+            for t_str in pending_from:
+                if t_str not in item["carried_from"]:
+                    item["carried_from"].append(t_str)
+            item["effective_ml"] += share
+            item["is_redistributed"] = item["carried_ml"] > 0
+            pending_ml -= share
+            if pending_ml <= 0:
+                pending_ml = 0
+                pending_from = []
+
+    # 若排程尾端仍有無法喝水時段，平均分配至今日其他尚未喝水的可飲用時段
+    if pending_ml > 0:
+        open_targets = [it for it in result if not it["is_blocked"] and not it["_is_stamped"]]
+        if open_targets:
+            for k, it in enumerate(open_targets):
+                rem = len(open_targets) - k
+                share = pending_ml // rem + (1 if pending_ml % rem > 0 else 0)
+                it["carried_ml"] += share
+                for t_str in pending_from:
+                    if t_str not in it["carried_from"]:
+                        it["carried_from"].append(t_str)
+                it["effective_ml"] += share
+                it["is_redistributed"] = it["carried_ml"] > 0
+                it["trailing_note"] = "含無法喝水時段均分補水"
+                pending_ml -= share
+            for it in result:
+                if it["is_blocked"] and it["redistributed_count"] == 0:
+                    it["redistributed_count"] = len(open_targets)
+
+    for item in result:
+        item.pop("_is_stamped", None)
 
     return result
 
@@ -886,7 +933,6 @@ def build_day_payload(conn: sqlite3.Connection, date_str: str) -> dict[str, Any]
     active_mode, mode_override, deferred_ids = get_day_mode(conn, date_str, settings)
 
     raw_slots = get_slots_for_mode(conn, active_mode) if active_mode in ("workday", "weekday") else []
-    computed_slots = compute_effective_schedule(raw_slots, deferred_ids)
 
     logs_rows = conn.execute(
         "SELECT * FROM hydration_logs WHERE date_str = ? ORDER BY time_str ASC, id ASC",
@@ -899,6 +945,8 @@ def build_day_payload(conn: sqlite3.Connection, date_str: str) -> dict[str, Any]
     for lg in logs:
         if lg["slot_id"] is not None:
             slot_logs[int(lg["slot_id"])] = lg
+
+    computed_slots = compute_effective_schedule(raw_slots, deferred_ids, slot_logs)
 
     for s in computed_slots:
         lg = slot_logs.get(s["id"])
@@ -1091,14 +1139,14 @@ class NtfyBackgroundDaemon(threading.Thread):
                         if key in self.sent_keys:
                             continue
                         self.sent_keys.add(key)
-                        if slot["is_double"]:
-                            title = f"⚡ 雙倍補水提醒！請喝 {slot['effective_ml']} ml（×{slot['multiplier']}）"
+                        if slot.get("carried_ml", 0) > 0:
+                            title = f"💧 均分補水提醒！請喝 {slot['effective_ml']} ml（含均分 +{slot['carried_ml']} ml）"
                             msg = (
-                                f"因前一時段（{', '.join(slot['carried_from'])}）無法喝水，"
-                                f"本次需補充雙倍水量共 {slot['effective_ml']} ml，喝完記得打開水滴集點卡蓋章！"
+                                f"因先前時段（{', '.join(slot['carried_from'])}）無法喝水，"
+                                f"水量已平均分配至剩餘次數，本次目標共 {slot['effective_ml']} ml，喝完記得打開水滴集點卡蓋章！"
                             )
                             prio = 4
-                            tags = ["zap", "droplet"]
+                            tags = ["droplet"]
                         else:
                             title = f"💧 水滴提醒：該喝水囉！（{slot['effective_ml']} ml）"
                             msg = f"{slot['time_str']} · {slot['label'] or '定時喝水'} — 目標 {slot['effective_ml']} ml，喝完點一下集點蓋章！"
@@ -1577,15 +1625,16 @@ class WaterDropHandler(BaseHTTPRequestHandler):
                     return
 
                 amount_ml = int(body.get("amount_ml") or target_slot["effective_ml"])
-                multiplier = int(target_slot["multiplier"])
-                is_double = 1 if target_slot["is_double"] else 0
-                points = max(1, multiplier)
+                multiplier = max(1, int(target_slot["multiplier"]))
+                is_double = 0
+                points = 1
                 time_s = str(body.get("time_str") or now_local().strftime("%H:%M"))
                 note = str(body.get("note") or "").strip()
                 if not note:
+                    carried = int(target_slot.get("carried_ml") or 0)
                     note = (
-                        f"{target_slot['label']}（雙倍補水 ×{multiplier}）"
-                        if is_double
+                        f"{target_slot['label'] or '定時喝水'}（含均分 +{carried}ml）"
+                        if carried > 0
                         else (target_slot["label"] or f"{target_slot['time_str']} 定時喝水")
                     )
 
@@ -1634,6 +1683,18 @@ class WaterDropHandler(BaseHTTPRequestHandler):
                 deferred = set(json.loads(ov["deferred_slot_ids_json"])) if ov else set()
                 mode_ov = ov["mode_override"] if ov else None
                 if defer:
+                    # 確保至少還有 1 個剩餘未蓋章時段可均分水量
+                    cur_day = build_day_payload(conn, date_s)
+                    remaining_other = [
+                        s for s in cur_day["slots"]
+                        if s["id"] != slot_id and not s["is_blocked"] and not s["stamped"]
+                    ]
+                    if not remaining_other:
+                        self._send_json(
+                            {"error": "這已經是今日最後一次尚未喝水的時段，已無其他剩餘次數可平均分配囉！"},
+                            status=400,
+                        )
+                        return
                     deferred.add(slot_id)
                 else:
                     deferred.discard(slot_id)
