@@ -2415,6 +2415,23 @@ input:focus, select:focus {
   line-height: 1.5;
 }
 
+.ntfy-card {
+  border-color: var(--sky-200);
+  background: linear-gradient(180deg, #ffffff 0%, #f8fcff 100%);
+}
+
+.ntfy-sync-status {
+  margin-top: 12px;
+  padding: 10px 13px;
+  border-radius: 12px;
+  background: var(--emerald-50);
+  border: 1px solid var(--emerald-100);
+  color: var(--emerald-600);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
 /* Toggle Switch */
 .switch {
   position: relative;

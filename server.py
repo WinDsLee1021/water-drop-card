@@ -23,6 +23,10 @@ import os
 import secrets
 import sqlite3
 import sys
+import threading
+import time
+import urllib.error
+import urllib.request
 from datetime import datetime, timedelta
 from http import cookies
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -216,6 +220,10 @@ def init_db() -> None:
                 weekday_interval_min INTEGER NOT NULL DEFAULT 60,
                 weekday_slot_count INTEGER NOT NULL DEFAULT 8,
                 weekly_modes_json TEXT NOT NULL,
+                ntfy_enabled INTEGER NOT NULL DEFAULT 0,
+                ntfy_server TEXT NOT NULL DEFAULT 'https://ntfy.sh',
+                ntfy_topic TEXT NOT NULL DEFAULT '',
+                ntfy_token TEXT NOT NULL DEFAULT '',
                 updated_at TEXT NOT NULL
             );
 
@@ -273,6 +281,18 @@ def init_db() -> None:
             """
         )
 
+        # 舊版資料庫自動補齊 ntfy 欄位（不影響既有私人資料）
+        existing_cols = {r["name"] for r in conn.execute("PRAGMA table_info(user_settings)").fetchall()}
+        migrations = [
+            ("ntfy_enabled", "INTEGER NOT NULL DEFAULT 0"),
+            ("ntfy_server", "TEXT NOT NULL DEFAULT 'https://ntfy.sh'"),
+            ("ntfy_topic", "TEXT NOT NULL DEFAULT ''"),
+            ("ntfy_token", "TEXT NOT NULL DEFAULT ''"),
+        ]
+        for col, col_def in migrations:
+            if col not in existing_cols:
+                conn.execute(f"ALTER TABLE user_settings ADD COLUMN {col} {col_def}")
+
         # 建立預設設定列
         row = conn.execute("SELECT id FROM user_settings WHERE id = 1").fetchone()
         if row is None:
@@ -321,6 +341,10 @@ def get_settings_dict(conn: sqlite3.Connection) -> dict[str, Any]:
         "weekday_interval_min": int(row["weekday_interval_min"]),
         "weekday_slot_count": int(row["weekday_slot_count"]),
         "weekly_modes": weekly_modes,
+        "ntfy_enabled": bool(row["ntfy_enabled"]),
+        "ntfy_server": row["ntfy_server"] or "https://ntfy.sh",
+        "ntfy_topic": row["ntfy_topic"] or "",
+        "ntfy_token": row["ntfy_token"] or "",
         "updated_at": row["updated_at"],
     }
 
@@ -689,76 +713,111 @@ def build_history_payload(conn: sqlite3.Connection, days: int = 14) -> dict[str,
     }
 
 
-def generate_ics_calendar(conn: sqlite3.Connection) -> str:
-    settings = get_settings_dict(conn)
-    weekly_modes = settings["weekly_modes"]
-    ical_day_map = {"1": "MO", "2": "TU", "3": "WE", "4": "TH", "5": "FR", "6": "SA", "7": "SU"}
+def send_ntfy_message(
+    server_url: str,
+    topic: str,
+    title: str,
+    message: str,
+    priority: int = 3,
+    tags: list[str] | None = None,
+    click_url: str = "https://windslee1021.github.io/water-drop-card/",
+    delay: str | None = None,
+    token: str = "",
+) -> tuple[bool, int, str]:
+    topic = (topic or "").strip()
+    if not topic:
+        return False, 400, "請先設定 ntfy 專屬頻道名稱（Topic）"
+    url = (server_url or "https://ntfy.sh").strip().rstrip("/")
+    payload: dict[str, Any] = {
+        "topic": topic,
+        "title": title,
+        "message": message,
+        "priority": priority,
+        "tags": tags or ["droplet"],
+    }
+    if click_url:
+        payload["click"] = click_url
+    if delay:
+        payload["delay"] = str(delay)
 
-    mode_days: dict[str, list[str]] = {"workday": [], "weekday": []}
-    for k, m in weekly_modes.items():
-        if m in mode_days and k in ical_day_map:
-            mode_days[m].append(ical_day_map[k])
+    headers = {
+        "Content-Type": "application/json; charset=utf-8",
+        "User-Agent": "WaterDropCard/2.0",
+    }
+    if token.strip():
+        headers["Authorization"] = f"Bearer {token.strip()}"
 
-    lines = [
-        "BEGIN:VCALENDAR",
-        "VERSION:2.0",
-        "PRODID:-//WaterDropCard//Personal Hydration Reminder//ZH",
-        "CALSCALE:GREGORIAN",
-        "METHOD:PUBLISH",
-        "X-WR-CALNAME:水滴集點卡｜私人喝水提醒",
-        "X-WR-TIMEZONE:Asia/Taipei",
-    ]
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+        headers=headers,
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=12) as resp:
+            return True, resp.status, ""
+    except urllib.error.HTTPError as e:
+        return False, e.code, f"ntfy 回應 HTTP {e.code}"
+    except Exception as exc:
+        return False, 0, str(exc)
 
-    today_d = now_local().date()
-    dtstamp = now_local().strftime("%Y%m%dT%H%M%S")
 
-    for mode, bydays in mode_days.items():
-        if not bydays:
-            continue
-        raw_slots = get_slots_for_mode(conn, mode)
-        computed = compute_effective_schedule(raw_slots, set())
-        mode_zh = "上班日" if mode == "workday" else "平日"
-        byday_str = ",".join(bydays)
+class NtfyBackgroundDaemon(threading.Thread):
+    """本機伺服器運作時，即使關閉瀏覽器仍依今日排程準時透過 ntfy 推播至手機。"""
 
-        for s in computed:
-            if s["is_blocked"]:
-                continue
-            hh, mm = s["time_str"].split(":")
-            dtstart = f"{today_d.strftime('%Y%m%d')}T{hh}{mm}00"
-            end_dt = datetime.strptime(dtstart, "%Y%m%dT%H%M%S") + timedelta(minutes=10)
-            dtend = end_dt.strftime("%Y%m%dT%H%M%S")
-            if s["is_double"]:
-                title = f"⚡ 水滴雙倍補水 {s['effective_ml']}ml（×{s['multiplier']}）"
-                desc = (
-                    f"[{mode_zh}] {s['label']} - 因為前一時段（{', '.join(s['carried_from'])}）無法喝水，"
-                    f"本次需補充雙倍水量共 {s['effective_ml']} ml！喝完記得打開水滴集點卡蓋章。"
-                )
-            else:
-                title = f"💧 水滴提醒：喝水 {s['effective_ml']}ml"
-                desc = f"[{mode_zh}] {s['label']} - 目標 {s['effective_ml']} ml，喝完記得回水滴集點卡蓋章集點！"
+    def __init__(self) -> None:
+        super().__init__(daemon=True)
+        self.sent_keys: set[str] = set()
 
-            uid = f"waterdrop-{mode}-{s['id']}-{hh}{mm}@private-app"
-            lines.extend(
-                [
-                    "BEGIN:VEVENT",
-                    f"UID:{uid}",
-                    f"DTSTAMP:{dtstamp}",
-                    f"DTSTART;TZID=Asia/Taipei:{dtstart}",
-                    f"DTEND;TZID=Asia/Taipei:{dtend}",
-                    f"RRULE:FREQ=WEEKLY;BYDAY={byday_str}",
-                    f"SUMMARY:{title}",
-                    f"DESCRIPTION:{desc}",
-                    "BEGIN:VALARM",
-                    "TRIGGER:-PT0M",
-                    "ACTION:DISPLAY",
-                    f"DESCRIPTION:{title}",
-                    "END:VALARM",
-                    "END:VEVENT",
-                ]
-            )
-
-    lines.append("END:VCALENDAR")
-    return "\r\n".join(lines) + "\r\n"
+    def run(self) -> None:
+        while True:
+            time.sleep(20)
+            try:
+                conn = get_conn()
+                try:
+                    settings = get_settings_dict(conn)
+                    if not settings["ntfy_enabled"] or not settings["ntfy_topic"].strip():
+                        continue
+                    ds = today_str()
+                    now_hm = now_local().strftime("%H:%M")
+                    day_info = build_day_payload(conn, ds)
+                    if day_info["active_mode"] == "off":
+                        continue
+                    for slot in day_info["slots"]:
+                        if slot["stamped"] or slot["is_blocked"]:
+                            continue
+                        if slot["time_str"] != now_hm:
+                            continue
+                        key = f"{ds}_{slot['id']}_{slot['time_str']}"
+                        if key in self.sent_keys:
+                            continue
+                        self.sent_keys.add(key)
+                        if slot["is_double"]:
+                            title = f"⚡ 雙倍補水提醒！請喝 {slot['effective_ml']} ml（×{slot['multiplier']}）"
+                            msg = (
+                                f"因前一時段（{', '.join(slot['carried_from'])}）無法喝水，"
+                                f"本次需補充雙倍水量共 {slot['effective_ml']} ml，喝完記得打開水滴集點卡蓋章！"
+                            )
+                            prio = 4
+                            tags = ["zap", "droplet"]
+                        else:
+                            title = f"💧 水滴提醒：該喝水囉！（{slot['effective_ml']} ml）"
+                            msg = f"{slot['time_str']} · {slot['label'] or '定時喝水'} — 目標 {slot['effective_ml']} ml，喝完點一下集點蓋章！"
+                            prio = 3
+                            tags = ["droplet"]
+                        send_ntfy_message(
+                            settings["ntfy_server"],
+                            settings["ntfy_topic"],
+                            title,
+                            msg,
+                            priority=prio,
+                            tags=tags,
+                            token=settings["ntfy_token"],
+                        )
+                finally:
+                    conn.close()
+            except Exception:
+                pass
 
 
 class WaterDropHandler(BaseHTTPRequestHandler):
@@ -969,18 +1028,6 @@ class WaterDropHandler(BaseHTTPRequestHandler):
                         "note": HIDDEN_REWARD_NOTE,
                         "preview": True,
                     }
-                )
-                return
-
-            if path == "/api/export/ics":
-                ics_text = generate_ics_calendar(conn)
-                self._send_bytes(
-                    ics_text.encode("utf-8"),
-                    "text/calendar; charset=utf-8",
-                    extra_headers=[
-                        ("Content-Disposition", 'attachment; filename="water-drop-reminders.ics"'),
-                        ("Cache-Control", "no-store"),
-                    ],
                 )
                 return
 
@@ -1412,6 +1459,35 @@ class WaterDropHandler(BaseHTTPRequestHandler):
                 )
                 return
 
+            if path == "/api/ntfy/send":
+                settings = get_settings_dict(conn)
+                server_url = str(body.get("server_url") or settings["ntfy_server"] or "https://ntfy.sh")
+                topic = str(body.get("topic") or settings["ntfy_topic"] or "").strip()
+                token = str(body.get("token") if "token" in body else settings["ntfy_token"] or "")
+                title = str(body.get("title") or "💧 水滴集點卡提醒")
+                message = str(body.get("message") or "該喝水囉！記得打開水滴集點卡蓋章集點。")
+                priority = int(body.get("priority", 3))
+                tags = body.get("tags") or ["droplet"]
+                delay = body.get("delay")
+                click_url = str(body.get("click_url") or "https://windslee1021.github.io/water-drop-card/")
+
+                ok, status_code, err_msg = send_ntfy_message(
+                    server_url,
+                    topic,
+                    title,
+                    message,
+                    priority=priority,
+                    tags=tags,
+                    click_url=click_url,
+                    delay=str(delay) if delay else None,
+                    token=token,
+                )
+                if not ok:
+                    self._send_json({"error": err_msg or "ntfy 推播發送失敗"}, status=400 if status_code == 400 else 502)
+                    return
+                self._send_json({"ok": True, "status": status_code})
+                return
+
             if path == "/api/schedules/shift-start":
                 # 變更「開始喝水時間」時自動順移現有時段（Gemini Turn 2 規格）
                 mode = str(body.get("mode", "workday"))
@@ -1469,13 +1545,19 @@ class WaterDropHandler(BaseHTTPRequestHandler):
                     daily_goal_ml = max(500, int(body.get("daily_goal_ml", current["daily_goal_ml"])))
                 sound_enabled = bool(body.get("sound_enabled", current["sound_enabled"]))
                 weekly_modes = body.get("weekly_modes", current["weekly_modes"])
+                ntfy_enabled = bool(body.get("ntfy_enabled", current["ntfy_enabled"]))
+                ntfy_server = str(body.get("ntfy_server", current["ntfy_server"]) or "https://ntfy.sh").strip().rstrip("/")
+                ntfy_topic = str(body.get("ntfy_topic", current["ntfy_topic"]) or "").strip()
+                ntfy_token = str(body.get("ntfy_token", current["ntfy_token"]) or "").strip()
                 rebalance = bool(body.get("rebalance_slots", False))
 
                 conn.execute(
                     """
                     UPDATE user_settings
                     SET weight_kg = ?, daily_goal_ml = ?, use_weight_formula = ?,
-                        sound_enabled = ?, weekly_modes_json = ?, updated_at = ?
+                        sound_enabled = ?, weekly_modes_json = ?,
+                        ntfy_enabled = ?, ntfy_server = ?, ntfy_topic = ?, ntfy_token = ?,
+                        updated_at = ?
                     WHERE id = 1
                     """,
                     (
@@ -1484,6 +1566,10 @@ class WaterDropHandler(BaseHTTPRequestHandler):
                         1 if use_formula else 0,
                         1 if sound_enabled else 0,
                         json.dumps(weekly_modes, ensure_ascii=False),
+                        1 if ntfy_enabled else 0,
+                        ntfy_server,
+                        ntfy_topic,
+                        ntfy_token,
                         iso_now(),
                     ),
                 )
@@ -1619,6 +1705,7 @@ class WaterDropHandler(BaseHTTPRequestHandler):
 
 def run_server(host: str = "127.0.0.1", port: int = 8765) -> None:
     init_db()
+    NtfyBackgroundDaemon().start()
     httpd = ThreadingHTTPServer((host, port), WaterDropHandler)
     print(f"💧 水滴集點卡 私人提醒 APP 模擬站已啟動：http://{host}:{port}", flush=True)
     print(f"📦 SQLite 資料庫位置：{DB_PATH}", flush=True)

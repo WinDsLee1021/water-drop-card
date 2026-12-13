@@ -401,13 +401,74 @@
         <section id="tab-settings" class="tab-panel">
           <div class="page-head">
             <h2>設定與提醒中心</h2>
-            <p>整合提醒音效、測試提醒、系統通知、體重目標、行事曆匯出與私人密碼管理。</p>
+            <p>整合 ntfy 手機推播串接、提醒音效、測試提醒、體重目標與私人密碼管理。</p>
           </div>
 
-          <!-- 1. 提醒音效、測試與通知設定（整合自 Gemini Turn 2 & Turn 3） -->
+          <!-- 1. ntfy 手機推播串接（iOS 鎖屏背景準時通知） -->
+          <div class="card ntfy-card">
+            <div class="card-title-row">
+              <h3>📲 ntfy 手機推播串接（iOS 鎖屏準時提醒）</h3>
+              <span class="status-pill" id="ntfyStatusBadge">尚未設定頻道</span>
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <div class="setting-label">啟用 ntfy 手機推播</div>
+                <div class="setting-desc">串接免費 ntfy App，iPhone 鎖屏或關閉網頁也能收到原聲系統推播</div>
+              </div>
+              <label class="switch">
+                <input id="ntfyEnabledToggle" type="checkbox" />
+                <span class="slider"></span>
+              </label>
+            </div>
+
+            <form id="ntfySettingsForm" class="settings-form">
+              <div class="form-group">
+                <label for="ntfyTopicInput">專屬私密頻道名稱（Topic，請在 iPhone 的 ntfy App 訂閱此名稱）</label>
+                <div class="inline-action">
+                  <input id="ntfyTopicInput" type="text" maxlength="64" placeholder="例如：waterdrop-私密隨機碼" autocomplete="off" />
+                  <button type="button" id="ntfyRandomTopicBtn" class="btn btn-soft-primary btn-sm" title="產生難以猜測的專屬私密頻道">🎲 隨機產生</button>
+                  <button type="button" id="ntfyCopyTopicBtn" class="btn btn-outline btn-sm" title="複製頻道名稱">📋 複製</button>
+                </div>
+              </div>
+
+              <div class="form-grid-2">
+                <div class="form-group">
+                  <label for="ntfyServerInput">ntfy 伺服器網址</label>
+                  <input id="ntfyServerInput" type="text" value="https://ntfy.sh" placeholder="https://ntfy.sh" />
+                </div>
+                <div class="form-group">
+                  <label for="ntfyTokenInput">存取權杖 Token（選填，公用 ntfy.sh 留空即可）</label>
+                  <input id="ntfyTokenInput" type="password" placeholder="選填（Bearer Token）" autocomplete="off" />
+                </div>
+              </div>
+
+              <div class="form-actions-end">
+                <button type="submit" class="btn btn-primary">💾 儲存 ntfy 設定</button>
+              </div>
+            </form>
+
+            <div class="setting-actions-grid" style="margin-top: 14px;">
+              <button type="button" id="ntfyTestNormalBtn" class="btn btn-soft-primary">📲 立即測試 ntfy 推播</button>
+              <button type="button" id="ntfyTestDoubleBtn" class="btn btn-amber">⚡ 測試雙倍補水 ntfy 推播</button>
+              <button type="button" id="ntfyTestDelayedBtn" class="btn btn-outline">⏱ 預約 15 秒後鎖屏推播</button>
+              <button type="button" id="ntfySyncScheduleBtn" class="btn btn-primary">⏰ 同步未來 3 天排程至 ntfy 雲端</button>
+            </div>
+
+            <div class="ntfy-sync-status hidden" id="ntfySyncStatus"></div>
+
+            <div class="info-callout">
+              <strong>🍎 iPhone 串接 ntfy 三步驟：</strong><br />
+              1. 到 App Store 免費下載官方 <strong>ntfy</strong> App。<br />
+              2. 打開 ntfy 點右上角 <strong>＋</strong> → 貼上您設定的「專屬私密頻道名稱」訂閱並允許通知。<br />
+              3. 回到這裡點「<strong>⏱ 預約 15 秒後鎖屏推播</strong>」並立刻鎖上螢幕實測；確認收到後再點「<strong>⏰ 同步未來 3 天排程至 ntfy 雲端</strong>」，即使關掉網頁也能在每個喝水與雙倍補水時段準時推播！
+            </div>
+          </div>
+
+          <!-- 2. 網頁提醒音效、畫面測試與系統通知 -->
           <div class="card">
             <div class="card-title-row">
-              <h3>🔔 提醒音效、測試與通知設定</h3>
+              <h3>🔔 網頁提醒音效、測試與系統通知</h3>
               <span class="status-pill" id="notifStatusBadge">通知狀態：檢查中</span>
             </div>
 
@@ -423,24 +484,17 @@
             </div>
 
             <div class="setting-actions-grid">
-              <button id="testNormalReminderBtn" class="btn btn-soft-primary">💧 測試一般喝水提醒</button>
-              <button id="testDoubleReminderBtn" class="btn btn-amber">⚡ 測試雙倍補水提醒</button>
-              <button id="requestNotifPermBtn" class="btn btn-outline">🖥 開啟系統通知（含 iOS PWA）</button>
-              <button id="testDelayedNotifBtn" class="btn btn-outline">⏱ 5 秒後測試通知（鎖屏實測）</button>
-              <a href="./api/export/ics" data-export="ics" class="btn btn-soft-primary" style="grid-column: 1 / -1;" download="water-drop-reminders.ics">📅 匯出 .ics 同步至 iPhone 行事曆（鎖屏背景 100% 準時通知）</a>
+              <button id="testNormalReminderBtn" class="btn btn-soft-primary">💧 測試畫面一般提醒</button>
+              <button id="testDoubleReminderBtn" class="btn btn-amber">⚡ 測試畫面雙倍補水提醒</button>
+              <button id="requestNotifPermBtn" class="btn btn-outline">🖥 開啟瀏覽器系統通知</button>
+              <button id="testDelayedNotifBtn" class="btn btn-outline">⏱ 5 秒後測試畫面通知</button>
             </div>
 
             <!-- iOS 手機端通知相容性即時檢測面板 -->
             <div class="ios-diag-box" id="iosDiagBox">
-              <div class="ios-diag-head">🍎 iOS / 行動裝置提醒狀態檢測</div>
+              <div class="ios-diag-head">🍎 裝置提醒通道狀態檢測</div>
               <div class="ios-diag-grid" id="iosDiagGrid"></div>
               <div class="ios-diag-guide" id="iosDiagGuide"></div>
-            </div>
-
-            <div class="info-callout">
-              <strong>iPhone（iOS）提醒使用指南：</strong>
-              ① 若要在 iPhone 上跳出網頁系統通知，請先用 Safari 開啟本網址 → 點底部「分享（方框向上箭頭）」→「<strong>加入主畫面</strong>」→ 從主畫面圖示開啟 APP → 點上方「開啟系統通知」並按允許（需 iOS 16.4+）。
-              ② 因 Apple iOS 系統會暫停純靜態網頁的背景計時器，若希望<strong>鎖屏或關閉 APP 時仍 100% 準時通知</strong>，強烈建議點擊上方「<strong>匯出 .ics 同步至 iPhone 行事曆</strong>」，一鍵加入行事曆鬧鈴！
             </div>
           </div>
 

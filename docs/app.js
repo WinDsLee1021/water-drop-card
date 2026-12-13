@@ -1108,6 +1108,12 @@
     const s = state.settings;
     if (!s) return;
 
+    $("#ntfyEnabledToggle").checked = !!s.ntfy_enabled;
+    $("#ntfyTopicInput").value = s.ntfy_topic || "";
+    $("#ntfyServerInput").value = s.ntfy_server || "https://ntfy.sh";
+    $("#ntfyTokenInput").value = s.ntfy_token || "";
+    updateNtfyBadge();
+
     $("#soundEnabledToggle").checked = !!s.sound_enabled;
     $("#setWeightKg").value = s.weight_kg;
     $("#setDailyGoalMl").value = s.daily_goal_ml;
@@ -1116,9 +1122,168 @@
     $("#setWorkdayStart").value = s.workday_start_time;
     $("#setWeekdayStart").value = s.weekday_start_time;
     $("#secDisplayName").value = state.displayName;
-    $("#dbPathInfo").textContent = `本機 SQLite 資料庫：${state.dbPath}（累計 ${state.history?.summary?.total_count || 0} 筆永久紀錄）`;
+    $("#dbPathInfo").textContent = `本機資料庫：${state.dbPath}（累計 ${state.history?.summary?.total_count || 0} 筆永久紀錄）`;
 
     updateNotifBadge();
+  }
+
+  function updateNtfyBadge() {
+    const badge = $("#ntfyStatusBadge");
+    if (!badge) return;
+    const enabled = $("#ntfyEnabledToggle")?.checked;
+    const topic = ($("#ntfyTopicInput")?.value || "").trim();
+    if (enabled && topic) {
+      badge.textContent = `已啟用 ✓ · ${topic}`;
+    } else if (topic) {
+      badge.textContent = `已填頻道（尚未啟用開關）`;
+    } else {
+      badge.textContent = "尚未設定頻道";
+    }
+  }
+
+  function getNtfyScheduledKeySet() {
+    try {
+      const arr = JSON.parse(localStorage.getItem("wdc_ntfy_scheduled_keys") || "[]");
+      return new Set(Array.isArray(arr) ? arr : []);
+    } catch {
+      return new Set();
+    }
+  }
+
+  function saveNtfyScheduledKeySet(set) {
+    // 僅保留最新 150 筆避免膨脹
+    const arr = Array.from(set).slice(-150);
+    localStorage.setItem("wdc_ntfy_scheduled_keys", JSON.stringify(arr));
+  }
+
+  function getDraftNtfyConfig() {
+    const s = state.settings || {};
+    return {
+      enabled: $("#ntfyEnabledToggle") ? $("#ntfyEnabledToggle").checked : !!s.ntfy_enabled,
+      server_url: ($("#ntfyServerInput")?.value || s.ntfy_server || "https://ntfy.sh").trim().replace(/\/+$/, ""),
+      topic: ($("#ntfyTopicInput")?.value || s.ntfy_topic || "").trim(),
+      token: ($("#ntfyTokenInput")?.value ?? s.ntfy_token ?? "").trim(),
+    };
+  }
+
+  async function sendNtfyPush({ title, message, priority = 3, tags = ["droplet"], delay = null, cfgOverride = null }) {
+    const cfg = cfgOverride || getDraftNtfyConfig();
+    if (!cfg.topic) {
+      throw new Error("請先填入或點擊「🎲 隨機產生」建立 ntfy 專屬頻道名稱！");
+    }
+    return api("/api/ntfy/send", {
+      method: "POST",
+      body: {
+        server_url: cfg.server_url || "https://ntfy.sh",
+        topic: cfg.topic,
+        token: cfg.token || "",
+        title,
+        message,
+        priority,
+        tags,
+        delay: delay ? String(delay) : undefined,
+        click_url: window.location.href.split("?")[0],
+      },
+    });
+  }
+
+  async function syncNext3DaysToNtfy() {
+    const cfg = getDraftNtfyConfig();
+    if (!cfg.topic) {
+      showToast("請先填寫或隨機產生 ntfy 專屬頻道名稱！", "warn");
+      return;
+    }
+
+    // 先自動儲存並啟用 ntfy 設定
+    const saved = await api("/api/settings", {
+      method: "PUT",
+      body: {
+        ntfy_enabled: true,
+        ntfy_server: cfg.server_url || "https://ntfy.sh",
+        ntfy_topic: cfg.topic,
+        ntfy_token: cfg.token || "",
+      },
+    });
+    state.settings = saved.settings;
+    $("#ntfyEnabledToggle").checked = true;
+    updateNtfyBadge();
+
+    const btn = $("#ntfySyncScheduleBtn");
+    const statusBox = $("#ntfySyncStatus");
+    const origText = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = "⏳ 正在預約未來 3 天推播...";
+
+    const nowSec = Math.floor(Date.now() / 1000);
+    const maxSec = nowSec + 71 * 3600; // ntfy.sh 最長支援 72 小時（3 天）內預約
+    const scheduledKeys = getNtfyScheduledKeySet();
+    let createdCount = 0;
+    let skippedCount = 0;
+    let lastTimeLabel = "";
+
+    try {
+      for (let dayOffset = 0; dayOffset < 3; dayOffset++) {
+        const dt = new Date();
+        dt.setDate(dt.getDate() + dayOffset);
+        const y = dt.getFullYear();
+        const m = String(dt.getMonth() + 1).padStart(2, "0");
+        const d = String(dt.getDate()).padStart(2, "0");
+        const dateStr = `${y}-${m}-${d}`;
+        const dayInfo = dayOffset === 0 ? state.today : await api(`/api/day?date=${encodeURIComponent(dateStr)}`);
+        if (!dayInfo || dayInfo.active_mode === "off") continue;
+
+        for (const slot of dayInfo.slots || []) {
+          if (slot.stamped || slot.is_blocked) continue;
+          const [hh, mm] = String(slot.time_str).split(":").map(Number);
+          const targetDate = new Date(y, Number(m) - 1, Number(d), hh, mm, 0);
+          const targetSec = Math.floor(targetDate.getTime() / 1000);
+          if (targetSec < nowSec + 20 || targetSec > maxSec) continue;
+
+          const dedupKey = `${cfg.topic}|${dateStr}|${slot.time_str}|${slot.effective_ml}|${slot.is_double ? 2 : 1}`;
+          if (scheduledKeys.has(dedupKey)) {
+            skippedCount += 1;
+            continue;
+          }
+
+          const title = slot.is_double
+            ? `⚡ 雙倍補水提醒！請喝 ${slot.effective_ml} ml（×${slot.multiplier}）`
+            : `💧 水滴提醒：喝水 ${slot.effective_ml} ml`;
+          const message = slot.is_double
+            ? `[${dateStr} ${slot.time_str}] ${slot.label || "定時補水"} — 因前一時段（${(slot.carried_from || []).join("、")}）無法喝水，本次需雙倍補水共 ${slot.effective_ml} ml！點此回集點卡蓋章。`
+            : `[${dateStr} ${slot.time_str}] ${slot.label || "定時喝水"} — 目標 ${slot.effective_ml} ml，喝完點此回水滴集點卡蓋章集點！`;
+
+          await sendNtfyPush({
+            title,
+            message,
+            priority: slot.is_double ? 4 : 3,
+            tags: slot.is_double ? ["zap", "droplet"] : ["droplet"],
+            delay: String(targetSec),
+            cfgOverride: cfg,
+          });
+          scheduledKeys.add(dedupKey);
+          createdCount += 1;
+          lastTimeLabel = `${dateStr} ${slot.time_str}`;
+        }
+      }
+
+      saveNtfyScheduledKeySet(scheduledKeys);
+      statusBox.classList.remove("hidden");
+      if (createdCount > 0) {
+        statusBox.textContent = `✅ 已成功預約 ${createdCount} 筆未來 3 天喝水推播至 ntfy 雲端（最晚至 ${lastTimeLabel}${skippedCount > 0 ? `，另有 ${skippedCount} 筆先前已預約自動略過` : ""}）。現在就算鎖屏或關掉網頁，iPhone 也會準時收到提醒！`;
+        showToast(`⏰ 已同步 ${createdCount} 筆提醒至 ntfy 雲端！`, "success");
+      } else if (skippedCount > 0) {
+        statusBox.textContent = `✅ 未來 3 天內的 ${skippedCount} 筆喝水提醒皆已在 ntfy 雲端預約完成，無須重複建立！`;
+        showToast("未來 3 天排程皆已同步完成！", "info");
+      } else {
+        statusBox.textContent = "目前未來 3 天內無待預約的新時段（請確認提醒排程是否已開啟）。";
+        showToast("未來 3 天內無新的待預約時段", "warn");
+      }
+    } catch (err) {
+      showToast(`預約同步失敗：${err.message}`, "error");
+    } finally {
+      btn.disabled = false;
+      btn.textContent = origText;
+    }
   }
 
   function updateNotifBadge() {
@@ -1190,16 +1355,16 @@
 
     if (isIOS && !isStandalone) {
       guide.innerHTML =
-        "⚠️ 偵測到您正用 <strong>iOS 一般瀏覽器分頁</strong>開啟：Apple 規定必須先點下方「分享 → <strong>加入主畫面</strong>」，再從主畫面圖示打開水滴集點卡，才會解鎖 iOS 系統通知權限！";
+        "💡 <strong>iPhone 最佳通知方案</strong>：請使用上方「<strong>📲 ntfy 手機推播串接</strong>」，鎖屏或關閉網頁皆可 100% 準時跳出 iOS 原生推播！（若亦想使用瀏覽器前景通知，可先點 Safari 分享 → 加入主畫面。）";
     } else if (isIOS && isStandalone && notifPerm === "granted") {
       guide.innerHTML =
-        "✅ 已符合 <strong>iOS 獨立 PWA 通知條件</strong>！前景／剛切換分頁時可直接透過 Service Worker 跳出 iOS 系統通知橫幅；若需鎖屏長時間背景 100% 準時提醒，請同步點上方匯出 <code>.ics</code> 加入 iPhone 行事曆。";
+        "✅ 已符合 <strong>iOS 獨立 PWA 前景通知條件</strong>！搭配上方「<strong>📲 ntfy 手機推播串接</strong>」，即可連鎖屏與背景時段都 100% 準時通知。";
     } else if (notifPerm === "granted") {
       guide.innerHTML =
-        "✅ 目前環境已可正常發送系統通知（已優先使用 Service Worker 通道），可點「⏱ 5 秒後測試通知」直接實測！";
+        "✅ 目前環境已可正常發送瀏覽器系統通知；若要讓 iPhone 鎖屏也能收到準時通知，請設定上方 <strong>ntfy 手機推播</strong>！";
     } else {
       guide.innerHTML =
-        "💡 請先點擊上方「<strong>🖥 開啟系統通知（含 iOS PWA）</strong>」授權，若在 iPhone 上使用，請先「加入主畫面」再從主畫面開啟。";
+        "💡 推薦直接使用上方「<strong>📲 ntfy 手機推播串接</strong>」實現 iPhone 鎖屏準時提醒，亦可點擊開啟瀏覽器前景系統通知。";
     }
   }
 
@@ -1388,6 +1553,31 @@
             isDouble: false,
             slotId: slot.id,
           });
+        }
+
+        // 若已開啟 ntfy 且該時段尚未由雲端預約過，於前景到點時同步發送 ntfy 推播（僅靜態模式，避免與本機背景守護重複）
+        if (state.backendMode === "static" && state.settings?.ntfy_enabled && state.settings?.ntfy_topic) {
+          const topic = state.settings.ntfy_topic.trim();
+          const dedupKey = `${topic}|${todayDate}|${slot.time_str}|${slot.effective_ml}|${slot.is_double ? 2 : 1}`;
+          const scheduled = getNtfyScheduledKeySet();
+          if (!scheduled.has(dedupKey)) {
+            scheduled.add(dedupKey);
+            saveNtfyScheduledKeySet(scheduled);
+            sendNtfyPush({
+              title: slot.is_double
+                ? `⚡ 雙倍補水提醒！請喝 ${slot.effective_ml} ml（×${slot.multiplier}）`
+                : `💧 水滴提醒：喝水 ${slot.effective_ml} ml`,
+              message: `${slot.time_str} · ${slot.label || "定時喝水"} — 喝完點此回水滴集點卡蓋章！`,
+              priority: slot.is_double ? 4 : 3,
+              tags: slot.is_double ? ["zap", "droplet"] : ["droplet"],
+              cfgOverride: {
+                enabled: true,
+                server_url: state.settings.ntfy_server || "https://ntfy.sh",
+                topic,
+                token: state.settings.ntfy_token || "",
+              },
+            }).catch(() => {});
+          }
         }
       }
     }
@@ -2028,17 +2218,135 @@
       }, 5000);
     });
 
-    // 靜態 GitHub Pages 模式下攔截匯出連結，直接於瀏覽器端產生 .ics / .csv / .json 檔案
+    // ==================== ntfy 手機推播串接事件 ====================
+    $("#ntfyRandomTopicBtn").addEventListener("click", () => {
+      const chars = "abcdefghjkmnpqrstuvwxyz23456789";
+      let rnd = "";
+      for (let i = 0; i < 10; i++) rnd += chars[Math.floor(Math.random() * chars.length)];
+      $("#ntfyTopicInput").value = `waterdrop-${rnd}`;
+      $("#ntfyEnabledToggle").checked = true;
+      updateNtfyBadge();
+      showToast("已產生專屬私密頻道名稱！記得按「儲存 ntfy 設定」並貼到 iPhone ntfy App 訂閱", "success");
+    });
+
+    $("#ntfyCopyTopicBtn").addEventListener("click", async () => {
+      const topic = ($("#ntfyTopicInput").value || "").trim();
+      if (!topic) {
+        showToast("請先輸入或點擊「🎲 隨機產生」頻道名稱", "warn");
+        return;
+      }
+      try {
+        await navigator.clipboard.writeText(topic);
+        showToast(`已複製頻道名稱：${topic}`, "success");
+      } catch {
+        showToast(`頻道名稱為：${topic}（請長按複製）`, "info");
+      }
+    });
+
+    $("#ntfyTopicInput").addEventListener("input", updateNtfyBadge);
+
+    $("#ntfyEnabledToggle").addEventListener("change", async () => {
+      const cfg = getDraftNtfyConfig();
+      updateNtfyBadge();
+      try {
+        const res = await api("/api/settings", {
+          method: "PUT",
+          body: {
+            ntfy_enabled: cfg.enabled,
+            ntfy_server: cfg.server_url || "https://ntfy.sh",
+            ntfy_topic: cfg.topic,
+            ntfy_token: cfg.token,
+          },
+        });
+        state.settings = res.settings;
+        showToast(cfg.enabled ? "已開啟 ntfy 手機推播 📲" : "已關閉 ntfy 手機推播", "info");
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    });
+
+    $("#ntfySettingsForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const cfg = getDraftNtfyConfig();
+      if (!cfg.topic) {
+        showToast("請填入或隨機產生 ntfy 專屬頻道名稱！", "warn");
+        return;
+      }
+      try {
+        const res = await api("/api/settings", {
+          method: "PUT",
+          body: {
+            ntfy_enabled: true,
+            ntfy_server: cfg.server_url || "https://ntfy.sh",
+            ntfy_topic: cfg.topic,
+            ntfy_token: cfg.token,
+          },
+        });
+        state.settings = res.settings;
+        $("#ntfyEnabledToggle").checked = true;
+        updateNtfyBadge();
+        showToast(`ntfy 設定已儲存！（頻道：${cfg.topic}）`, "success");
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    });
+
+    $("#ntfyTestNormalBtn").addEventListener("click", async () => {
+      try {
+        await sendNtfyPush({
+          title: "💧 水滴集點卡｜ntfy 推播測試成功！",
+          message: "太棒了！您的 iPhone 已成功串接水滴集點卡 ntfy 推播，時間到將準時提醒您喝水蓋章！",
+          priority: 3,
+          tags: ["droplet", "tada"],
+        });
+        playWaterDropSound(false);
+        showToast("📲 已送出 ntfy 測試推播！請查看您的 iPhone 通知", "success");
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    });
+
+    $("#ntfyTestDoubleBtn").addEventListener("click", async () => {
+      try {
+        await sendNtfyPush({
+          title: "⚡ 雙倍補水 ntfy 測試！（×2 · 700 ml）",
+          message: "因為上一個上班日時段無法喝水，本次自動加倍為雙倍補水並獲得 2 點水滴章！",
+          priority: 4,
+          tags: ["zap", "droplet"],
+        });
+        playWaterDropSound(true);
+        showToast("⚡ 已送出雙倍補水 ntfy 推播！請查看您的手機", "success");
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    });
+
+    $("#ntfyTestDelayedBtn").addEventListener("click", async () => {
+      try {
+        const targetSec = Math.floor(Date.now() / 1000) + 15;
+        await sendNtfyPush({
+          title: "🔒 15 秒鎖屏 ntfy 實測成功！",
+          message: "即使手機鎖屏或關掉網頁，ntfy 雲端依然準時送達喝水提醒！💧",
+          priority: 4,
+          tags: ["bell", "droplet"],
+          delay: String(targetSec),
+        });
+        showToast("⏱ 已向 ntfy 雲端預約 15 秒後推播！現在可鎖上 iPhone 螢幕等待實測", "success");
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    });
+
+    $("#ntfySyncScheduleBtn").addEventListener("click", syncNext3DaysToNtfy);
+
+    // 靜態 GitHub Pages 模式下攔截匯出連結，直接於瀏覽器端產生 .csv / .json 檔案
     $$("[data-export]").forEach((link) => {
       link.addEventListener("click", async (e) => {
         const mode = await detectBackendMode();
         if (mode === "static" && window.WaterDropLocalBackend) {
           e.preventDefault();
           const kind = link.dataset.export;
-          if (kind === "ics") {
-            window.WaterDropLocalBackend.exportIcs();
-            showToast("📅 已匯出 .ics 提醒檔，點開即可一鍵加入 iPhone 行事曆！", "success");
-          } else if (kind === "csv") {
+          if (kind === "csv") {
             window.WaterDropLocalBackend.exportCsv();
             showToast("已下載 CSV 喝水紀錄表", "success");
           } else if (kind === "json") {

@@ -199,6 +199,10 @@
         weekday_interval_min: 60,
         weekday_slot_count: 8,
         weekly_modes: { ...DEFAULT_WEEKLY_MODES },
+        ntfy_enabled: false,
+        ntfy_server: "https://ntfy.sh",
+        ntfy_topic: "",
+        ntfy_token: "",
         updated_at: nowIso(),
       },
       slots: { workday, weekday },
@@ -214,7 +218,13 @@
       const raw = localStorage.getItem(STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
-        if (parsed && parsed.settings && parsed.slots) return parsed;
+        if (parsed && parsed.settings && parsed.slots) {
+          if (parsed.settings.ntfy_enabled === undefined) parsed.settings.ntfy_enabled = false;
+          if (!parsed.settings.ntfy_server) parsed.settings.ntfy_server = "https://ntfy.sh";
+          if (parsed.settings.ntfy_topic === undefined) parsed.settings.ntfy_topic = "";
+          if (parsed.settings.ntfy_token === undefined) parsed.settings.ntfy_token = "";
+          return parsed;
+        }
       }
     } catch {
       // ignore corrupted storage
@@ -533,72 +543,23 @@
     };
   }
 
-  function generateIcsText(db) {
-    const icalDays = { "1": "MO", "2": "TU", "3": "WE", "4": "TH", "5": "FR", "6": "SA", "7": "SU" };
-    const modeDays = { workday: [], weekday: [] };
-    Object.entries(db.settings.weekly_modes || {}).forEach(([k, m]) => {
-      if (modeDays[m] && icalDays[k]) modeDays[m].push(icalDays[k]);
+  async function sendNtfyDirect(serverUrl, topic, payloadObj, token = "") {
+    const cleanTopic = String(topic || "").trim();
+    if (!cleanTopic) throw new Error("請先設定 ntfy 專屬頻道名稱（Topic）");
+    const url = String(serverUrl || "https://ntfy.sh").trim().replace(/\/+$/, "");
+    const headers = { "Content-Type": "application/json; charset=utf-8" };
+    if (String(token || "").trim()) {
+      headers.Authorization = `Bearer ${String(token).trim()}`;
+    }
+    const res = await fetch(url, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ ...payloadObj, topic: cleanTopic }),
     });
-
-    const now = new Date();
-    const p = (n) => String(n).padStart(2, "0");
-    const ymd = `${now.getFullYear()}${p(now.getMonth() + 1)}${p(now.getDate())}`;
-    const dtstamp = `${ymd}T${p(now.getHours())}${p(now.getMinutes())}${p(now.getSeconds())}`;
-
-    const lines = [
-      "BEGIN:VCALENDAR",
-      "VERSION:2.0",
-      "PRODID:-//WaterDropCard//Personal Hydration Reminder//ZH",
-      "CALSCALE:GREGORIAN",
-      "METHOD:PUBLISH",
-      "X-WR-CALNAME:水滴集點卡｜私人喝水提醒",
-      "X-WR-TIMEZONE:Asia/Taipei",
-    ];
-
-    ["workday", "weekday"].forEach((mode) => {
-      const bydays = modeDays[mode];
-      if (!bydays.length) return;
-      const computed = computeEffectiveSchedule(db.slots[mode], new Set());
-      const modeZh = mode === "workday" ? "上班日" : "平日";
-      const bydayStr = bydays.join(",");
-
-      computed.forEach((s) => {
-        if (s.is_blocked) return;
-        const [hh, mm] = s.time_str.split(":");
-        const startMin = parseInt(hh, 10) * 60 + parseInt(mm, 10);
-        const endMin = Math.min(23 * 60 + 59, startMin + 10);
-        const eh = p(Math.floor(endMin / 60));
-        const em = p(endMin % 60);
-        const dtstart = `${ymd}T${hh}${mm}00`;
-        const dtend = `${ymd}T${eh}${em}00`;
-        const title = s.is_double
-          ? `⚡ 水滴雙倍補水 ${s.effective_ml}ml（×${s.multiplier}）`
-          : `💧 水滴提醒：喝水 ${s.effective_ml}ml`;
-        const desc = s.is_double
-          ? `[${modeZh}] ${s.label} - 因前一時段（${s.carried_from.join("、")}）無法喝水，本次需補充雙倍水量共 ${s.effective_ml} ml！`
-          : `[${modeZh}] ${s.label} - 目標 ${s.effective_ml} ml，喝完記得回水滴集點卡蓋章！`;
-
-        lines.push(
-          "BEGIN:VEVENT",
-          `UID:waterdrop-${mode}-${s.id}-${hh}${mm}@private-app`,
-          `DTSTAMP:${dtstamp}`,
-          `DTSTART;TZID=Asia/Taipei:${dtstart}`,
-          `DTEND;TZID=Asia/Taipei:${dtend}`,
-          `RRULE:FREQ=WEEKLY;BYDAY=${bydayStr}`,
-          `SUMMARY:${title}`,
-          `DESCRIPTION:${desc}`,
-          "BEGIN:VALARM",
-          "TRIGGER:-PT0M",
-          "ACTION:DISPLAY",
-          `DESCRIPTION:${title}`,
-          "END:VALARM",
-          "END:VEVENT"
-        );
-      });
-    });
-
-    lines.push("END:VCALENDAR");
-    return lines.join("\r\n") + "\r\n";
+    if (!res.ok) {
+      throw new Error(`ntfy 推播失敗（HTTP ${res.status}）`);
+    }
+    return { ok: true, status: res.status };
   }
 
   function triggerBrowserDownload(content, filename, mimeType) {
@@ -915,6 +876,10 @@
         : Math.max(500, parseInt(body.daily_goal_ml, 10) || s.daily_goal_ml);
       if (body.sound_enabled !== undefined) s.sound_enabled = !!body.sound_enabled;
       if (body.weekly_modes) s.weekly_modes = body.weekly_modes;
+      if (body.ntfy_enabled !== undefined) s.ntfy_enabled = !!body.ntfy_enabled;
+      if (body.ntfy_server !== undefined) s.ntfy_server = String(body.ntfy_server || "https://ntfy.sh").trim().replace(/\/+$/, "");
+      if (body.ntfy_topic !== undefined) s.ntfy_topic = String(body.ntfy_topic || "").trim();
+      if (body.ntfy_token !== undefined) s.ntfy_token = String(body.ntfy_token || "").trim();
       s.updated_at = nowIso();
 
       if (body.rebalance_slots) {
@@ -1001,6 +966,21 @@
       };
     }
 
+    if (method === "POST" && path === "/api/ntfy/send") {
+      const serverUrl = body.server_url || db.settings.ntfy_server || "https://ntfy.sh";
+      const topic = body.topic || db.settings.ntfy_topic || "";
+      const token = body.token !== undefined ? body.token : db.settings.ntfy_token || "";
+      const payload = {
+        title: String(body.title || "💧 水滴集點卡提醒"),
+        message: String(body.message || "該喝水囉！記得打開水滴集點卡蓋章集點。"),
+        priority: Number(body.priority || 3),
+        tags: body.tags || ["droplet"],
+        click: String(body.click_url || window.location.href.split("?")[0]),
+      };
+      if (body.delay) payload.delay = String(body.delay);
+      return await sendNtfyDirect(serverUrl, topic, payload, token);
+    }
+
     if (method === "POST" && path === "/api/schedules/shift-start") {
       const mode = body.mode === "weekday" ? "weekday" : "workday";
       const newStart = String(body.start_time || "08:30");
@@ -1073,7 +1053,6 @@
 
   window.WaterDropLocalBackend = {
     request,
-    exportIcs,
     exportCsv,
     exportJson,
   };

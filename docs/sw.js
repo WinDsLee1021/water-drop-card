@@ -1,5 +1,5 @@
 /* 水滴集點卡 Service Worker — 支援離線快取與 iOS 16.4+ 主畫面 PWA 系統通知 */
-const CACHE_NAME = "water-drop-card-v2";
+const CACHE_NAME = "water-drop-card-v3";
 const CORE_ASSETS = [
   "./",
   "./index.html",
