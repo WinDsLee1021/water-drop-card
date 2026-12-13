@@ -639,14 +639,16 @@ def compute_effective_schedule(
     slots: list[dict[str, Any]],
     deferred_ids: set[int] | None = None,
     slot_logs: dict[int, dict[str, Any]] | None = None,
+    backfill_ml: int = 0,
 ) -> list[dict[str, Any]]:
     """
     依時間順序計算每個時段的實際建議喝水量。
-    若某時段為固定「無法喝水」或今日臨時無法飲水，其水量會平均分配至剩餘尚未喝水的次數
-    （而非加倍疊加於下一次），確保總喝水量精準達標。
+    1. 若某時段為固定「無法喝水」或今日臨時無法飲水，其水量會平均分配至剩餘尚未喝水的次數。
+    2. 若該日有透過「補記先前喝水資訊」登記額外水量（backfill_ml），亦會同步平均扣除於剩餘尚未喝水的集點格目標水量，確保與當日剩餘應喝總量一致。
     """
     deferred_ids = deferred_ids or set()
     slot_logs = slot_logs or {}
+    backfill_ml = max(0, int(backfill_ml or 0))
     ordered = sorted(slots, key=lambda x: (x["time_str"], x["sort_order"], x["id"]))
     result: list[dict[str, Any]] = []
 
@@ -662,6 +664,7 @@ def compute_effective_schedule(
         item["carried_from"] = []
         item["redistributed_count"] = 0
         item["is_redistributed"] = False
+        item["backfill_deducted_ml"] = 0
         item["is_double"] = False
         item["multiplier"] = 0 if is_blocked else 1
         item["effective_ml"] = 0 if is_blocked else int(s["base_ml"])
@@ -738,6 +741,40 @@ def compute_effective_schedule(
             for it in result:
                 if it["is_blocked"] and it["redistributed_count"] == 0:
                     it["redistributed_count"] = len(open_targets)
+
+    # 同步扣除當日「補記先前喝水資訊」已喝水量至剩餘未蓋章時段（避免重複提醒已喝過的水量）
+    if backfill_ml > 0:
+        already_deducted = 0
+        for it in result:
+            if it["_is_stamped"] and not it["is_blocked"]:
+                logged_ml = int(slot_logs[it["id"]]["amount_ml"])
+                expected_before_bf = int(it["effective_ml"])
+                if logged_ml < expected_before_bf:
+                    already_deducted += expected_before_bf - logged_ml
+        rem_to_deduct = max(0, backfill_ml - already_deducted)
+        open_targets = [it for it in result if not it["is_blocked"] and not it["_is_stamped"]]
+        while rem_to_deduct > 0:
+            positive = [it for it in open_targets if it["effective_ml"] > 0]
+            if not positive:
+                break
+            total_avail = sum(it["effective_ml"] for it in positive)
+            if total_avail <= rem_to_deduct:
+                for it in positive:
+                    it["backfill_deducted_ml"] += it["effective_ml"]
+                    it["effective_ml"] = 0
+                rem_to_deduct = 0
+                break
+            progressed = 0
+            for k, it in enumerate(positive):
+                rem_n = len(positive) - k
+                share = rem_to_deduct // rem_n + (1 if rem_to_deduct % rem_n > 0 else 0)
+                actual = min(it["effective_ml"], share)
+                it["effective_ml"] -= actual
+                it["backfill_deducted_ml"] += actual
+                rem_to_deduct -= actual
+                progressed += actual
+            if progressed <= 0:
+                break
 
     for item in result:
         item.pop("_is_stamped", None)
@@ -940,13 +977,16 @@ def build_day_payload(conn: sqlite3.Connection, date_str: str) -> dict[str, Any]
     ).fetchall()
     logs = [dict(r) for r in logs_rows]
 
-    # 建立 slot_id -> log 對應
+    # 建立 slot_id -> log 對應，並統計當日「補記先前喝水資訊」水量
     slot_logs: dict[int, dict[str, Any]] = {}
+    backfill_ml = 0
     for lg in logs:
         if lg["slot_id"] is not None:
             slot_logs[int(lg["slot_id"])] = lg
+        else:
+            backfill_ml += int(lg["amount_ml"])
 
-    computed_slots = compute_effective_schedule(raw_slots, deferred_ids, slot_logs)
+    computed_slots = compute_effective_schedule(raw_slots, deferred_ids, slot_logs, backfill_ml)
 
     for s in computed_slots:
         lg = slot_logs.get(s["id"])
@@ -977,6 +1017,7 @@ def build_day_payload(conn: sqlite3.Connection, date_str: str) -> dict[str, Any]
         "mode_override": mode_override,
         "daily_goal_ml": goal_ml,
         "consumed_ml": consumed_ml,
+        "backfill_ml": backfill_ml,
         "remaining_ml": max(0, goal_ml - consumed_ml),
         "progress_pct": pct,
         "today_points": today_points,
@@ -1001,11 +1042,13 @@ def build_history_payload(conn: sqlite3.Connection, days: int = 14) -> dict[str,
     ).fetchall()
     logs = [dict(r) for r in logs_rows]
 
-    # 按日期彙總
+    # 按日期彙總（含集點蓋章與補記喝水分項）
     daily_rows = conn.execute(
         """
         SELECT date_str,
                SUM(amount_ml) AS total_ml,
+               SUM(CASE WHEN slot_id IS NOT NULL THEN amount_ml ELSE 0 END) AS stamp_ml,
+               SUM(CASE WHEN slot_id IS NULL THEN amount_ml ELSE 0 END) AS backfill_ml,
                SUM(points) AS total_points,
                COUNT(*) AS entry_count,
                SUM(CASE WHEN is_double = 1 THEN 1 ELSE 0 END) AS double_count
@@ -1014,7 +1057,11 @@ def build_history_payload(conn: sqlite3.Connection, days: int = 14) -> dict[str,
         ORDER BY date_str DESC
         """
     ).fetchall()
-    daily_map = {r["date_str"]: dict(r) for r in daily_rows}
+    daily_map = {}
+    for r in daily_rows:
+        d_item = dict(r)
+        d_item["remaining_ml"] = max(0, goal_ml - int(d_item["total_ml"]))
+        daily_map[d_item["date_str"]] = d_item
 
     # 近 N 天趨勢（由舊到新）
     trend: list[dict[str, Any]] = []
@@ -1024,6 +1071,8 @@ def build_history_payload(conn: sqlite3.Connection, days: int = 14) -> dict[str,
         ds = d.strftime("%Y-%m-%d")
         info = daily_map.get(ds)
         ml = int(info["total_ml"]) if info else 0
+        stamp_ml = int(info["stamp_ml"]) if info else 0
+        bf_ml = int(info["backfill_ml"]) if info else 0
         pts = int(info["total_points"]) if info else 0
         trend.append(
             {
@@ -1031,6 +1080,9 @@ def build_history_payload(conn: sqlite3.Connection, days: int = 14) -> dict[str,
                 "label": d.strftime("%m/%d"),
                 "weekday": ["一", "二", "三", "四", "五", "六", "日"][d.weekday()],
                 "total_ml": ml,
+                "stamp_ml": stamp_ml,
+                "backfill_ml": bf_ml,
+                "remaining_ml": max(0, goal_ml - ml),
                 "total_points": pts,
                 "goal_ml": goal_ml,
                 "pct": round((ml / goal_ml) * 100) if goal_ml > 0 else 0,

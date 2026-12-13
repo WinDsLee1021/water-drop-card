@@ -472,7 +472,8 @@
     sessionStorage.removeItem(SESSION_KEY);
   }
 
-  function computeEffectiveSchedule(slots, deferredIdsSet, slotLogMap = null) {
+  function computeEffectiveSchedule(slots, deferredIdsSet, slotLogMap = null, backfillMl = 0) {
+    const bfMl = Math.max(0, Number(backfillMl) || 0);
     const ordered = [...(slots || [])].sort((a, b) =>
       String(a.time_str).localeCompare(String(b.time_str)) || a.sort_order - b.sort_order || a.id - b.id
     );
@@ -489,6 +490,7 @@
         carried_from: [],
         redistributed_count: 0,
         is_redistributed: false,
+        backfill_deducted_ml: 0,
         is_double: false,
         multiplier: isBlocked ? 0 : 1,
         effective_ml: isBlocked ? 0 : Number(s.base_ml) || 0,
@@ -572,6 +574,46 @@
             it.redistributed_count = openTargets.length;
           }
         });
+      }
+    }
+
+    // 同步扣除當日「補記先前喝水資訊」已喝水量至剩餘未蓋章時段
+    if (bfMl > 0) {
+      let alreadyDeducted = 0;
+      result.forEach((it) => {
+        if (it._isStamped && !it.is_blocked) {
+          const lg = slotLogMap.get(it.id);
+          const loggedMl = Number(lg?.amount_ml) || 0;
+          if (loggedMl < it.effective_ml) {
+            alreadyDeducted += it.effective_ml - loggedMl;
+          }
+        }
+      });
+      let remToDeduct = Math.max(0, bfMl - alreadyDeducted);
+      const openTargets = result.filter((it) => !it.is_blocked && !it._isStamped);
+      while (remToDeduct > 0) {
+        const positive = openTargets.filter((it) => it.effective_ml > 0);
+        if (positive.length === 0) break;
+        const totalAvail = positive.reduce((s, it) => s + it.effective_ml, 0);
+        if (totalAvail <= remToDeduct) {
+          positive.forEach((it) => {
+            it.backfill_deducted_ml += it.effective_ml;
+            it.effective_ml = 0;
+          });
+          remToDeduct = 0;
+          break;
+        }
+        let progressed = 0;
+        positive.forEach((it, k) => {
+          const remN = positive.length - k;
+          const share = Math.floor(remToDeduct / remN) + (remToDeduct % remN > 0 ? 1 : 0);
+          const actual = Math.min(it.effective_ml, share);
+          it.effective_ml -= actual;
+          it.backfill_deducted_ml += actual;
+          remToDeduct -= actual;
+          progressed += actual;
+        });
+        if (progressed <= 0) break;
       }
     }
 
@@ -681,11 +723,13 @@
       .filter((l) => l.date_str === dateStr)
       .sort((a, b) => String(a.time_str).localeCompare(String(b.time_str)) || a.id - b.id);
     const slotLogMap = new Map();
+    let backfillMl = 0;
     dayLogs.forEach((lg) => {
       if (lg.slot_id != null) slotLogMap.set(Number(lg.slot_id), lg);
+      else backfillMl += Number(lg.amount_ml) || 0;
     });
 
-    const computed = computeEffectiveSchedule(rawSlots, deferredSet, slotLogMap);
+    const computed = computeEffectiveSchedule(rawSlots, deferredSet, slotLogMap, backfillMl);
 
     computed.forEach((sl) => {
       const lg = slotLogMap.get(sl.id) || null;
@@ -723,6 +767,7 @@
       mode_override: ov.mode_override || null,
       daily_goal_ml: goalMl,
       consumed_ml: consumedMl,
+      backfill_ml: backfillMl,
       remaining_ml: Math.max(0, goalMl - consumedMl),
       progress_pct: pct,
       today_points: todayPoints,
@@ -763,11 +808,18 @@
       const cur = dailyMap.get(l.date_str) || {
         date_str: l.date_str,
         total_ml: 0,
+        stamp_ml: 0,
+        backfill_ml: 0,
+        remaining_ml: goalMl,
         total_points: 0,
         entry_count: 0,
         double_count: 0,
       };
-      cur.total_ml += Number(l.amount_ml) || 0;
+      const amt = Number(l.amount_ml) || 0;
+      cur.total_ml += amt;
+      if (l.slot_id != null) cur.stamp_ml += amt;
+      else cur.backfill_ml += amt;
+      cur.remaining_ml = Math.max(0, goalMl - cur.total_ml);
       cur.total_points += Number(l.points) || 0;
       cur.entry_count += 1;
       if (l.is_double) cur.double_count += 1;
@@ -782,12 +834,17 @@
       const ds = todayStr(i);
       const info = dailyMap.get(ds);
       const ml = info ? info.total_ml : 0;
+      const stampMl = info ? info.stamp_ml : 0;
+      const bfMl = info ? info.backfill_ml : 0;
       const pts = info ? info.total_points : 0;
       trend.push({
         date_str: ds,
         label: `${String(dt.getMonth() + 1).padStart(2, "0")}/${String(dt.getDate()).padStart(2, "0")}`,
         weekday: wkNames[dt.getDay()],
         total_ml: ml,
+        stamp_ml: stampMl,
+        backfill_ml: bfMl,
+        remaining_ml: Math.max(0, goalMl - ml),
         total_points: pts,
         goal_ml: goalMl,
         pct: goalMl > 0 ? Math.round((ml / goalMl) * 100) : 0,

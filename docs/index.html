@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=15" />
+  <link rel="stylesheet" href="./styles.css?v=16" />
 </head>
 <body>
   <!-- 頂部即時喝水提醒橫幅 -->
@@ -480,29 +480,48 @@
             </div>
           </div>
 
-          <!-- 近 14 天趨勢圖 -->
+          <!-- 喝水趨勢（直觀百分比圓餅圖） -->
           <div class="card">
             <div class="card-title-row">
-              <h3>近 14 天喝水趨勢</h3>
-              <div class="chart-legend">
-                <span class="legend-dot reached"></span>已達標
-                <span class="legend-dot normal"></span>紀錄中
+              <h3>喝水趨勢（百分比圓餅圖）</h3>
+              <div class="pie-range-controls">
+                <div class="pie-range-pills" role="tablist" aria-label="圓餅圖統計範圍">
+                  <button type="button" class="pie-range-btn active" data-pie-range="today">今日</button>
+                  <button type="button" class="pie-range-btn" data-pie-range="7d">近 7 天</button>
+                  <button type="button" class="pie-range-btn" data-pie-range="14d">近 14 天</button>
+                </div>
                 <button id="clearDateFilterBtn" class="btn-link hidden">顯示全部日期</button>
               </div>
             </div>
-            <div id="trendChart" class="trend-chart"></div>
+            <div id="trendPieStage" class="trend-pie-stage"></div>
+            <div class="mini-pie-strip-head">
+              <span>近 14 天每日達成率（左右滑動點選日期）</span>
+              <span class="mini-pie-legend-inline">
+                <span class="legend-dot reached"></span>達標
+                <span class="legend-dot normal"></span>紀錄中
+              </span>
+            </div>
+            <div id="trendChart" class="trend-mini-pies"></div>
           </div>
 
-          <!-- 永久紀錄時間軸 -->
+          <!-- 永久紀錄時間軸（滑動式顯示） -->
           <div class="card">
             <div class="card-title-row">
-              <h3 id="historyListTitle">永久喝水歷程</h3>
+              <h3 id="historyListTitle">喝水明細</h3>
               <div class="history-filter-wrap">
                 <input id="historyDateFilter" type="date" aria-label="篩選日期" />
                 <input id="historySearchInput" type="search" placeholder="搜尋備註..." aria-label="搜尋備註" />
               </div>
             </div>
-            <div id="historyTimeline" class="history-timeline"></div>
+            <div id="timelineSwipeBar" class="timeline-swipe-bar hidden">
+              <span id="timelineSwipeHint" class="timeline-swipe-hint">👈 左右滑動切換日期明細</span>
+              <div class="timeline-swipe-nav">
+                <button type="button" id="timelinePrevBtn" class="btn-swipe-arrow" aria-label="上一天卡片">‹</button>
+                <span id="timelineSwipeCounter" class="timeline-swipe-counter">1 / 1</span>
+                <button type="button" id="timelineNextBtn" class="btn-swipe-arrow" aria-label="下一天卡片">›</button>
+              </div>
+            </div>
+            <div id="historyTimeline" class="history-timeline swipe-carousel"></div>
           </div>
         </section>
 
@@ -981,7 +1000,7 @@
     </div>
   </div>
 
-  <script src="./local-backend.js?v=15"></script>
-  <script src="./app.js?v=15"></script>
+  <script src="./local-backend.js?v=16"></script>
+  <script src="./app.js?v=16"></script>
 </body>
 </html>

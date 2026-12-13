@@ -3695,3 +3695,407 @@ input:focus, select:focus {
   .weight-hero-box { padding: 14px; gap: 12px; }
   .trend-chart { gap: 6px; }
 }
+
+/* ==================== 喝水趨勢：直觀百分比圓餅圖 & 滑動式喝水明細（v16） ==================== */
+.pie-range-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.pie-range-pills {
+  display: inline-flex;
+  background: #f1f5f9;
+  padding: 3px;
+  border-radius: 999px;
+  border: 1px solid #e2e8f0;
+  gap: 2px;
+}
+
+.pie-range-btn {
+  border: none;
+  background: transparent;
+  color: var(--ink-secondary);
+  font-size: 12px;
+  font-weight: 800;
+  padding: 5px 11px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: all 0.16s;
+}
+
+.pie-range-btn.active {
+  background: #ffffff;
+  color: var(--sky-700);
+  box-shadow: 0 2px 6px rgba(2, 132, 199, 0.14);
+}
+
+.trend-pie-stage {
+  display: grid;
+  grid-template-columns: 184px minmax(0, 1fr);
+  gap: 22px;
+  align-items: center;
+  padding: 16px 18px;
+  background: linear-gradient(135deg, #f8fcff 0%, #f0f9ff 100%);
+  border: 1.5px solid #bae6fd;
+  border-radius: 20px;
+  margin-bottom: 16px;
+}
+
+.pie-donut-wrap {
+  position: relative;
+  width: 172px;
+  height: 172px;
+  margin: 0 auto;
+  display: grid;
+  place-items: center;
+}
+
+.pie-donut-svg {
+  width: 172px;
+  height: 172px;
+  display: block;
+}
+
+.pie-donut-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  pointer-events: none;
+}
+
+.pie-center-pct {
+  font-family: "Plus Jakarta Sans", sans-serif;
+  font-size: 30px;
+  font-weight: 800;
+  color: var(--sky-700);
+  line-height: 1.05;
+}
+
+.pie-center-pct.is-reached {
+  color: var(--emerald-600);
+}
+
+.pie-center-sub {
+  margin-top: 3px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--ink-muted);
+}
+
+.pie-legend-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.pie-scope-title {
+  font-size: 15.5px;
+  font-weight: 900;
+  color: var(--ink-primary);
+}
+
+.pie-scope-sub {
+  font-size: 13px;
+  color: var(--ink-secondary);
+  line-height: 1.45;
+}
+
+.pie-rem-highlight {
+  color: #d97706;
+  font-weight: 800;
+}
+
+.pie-ok-highlight {
+  color: #059669;
+  font-weight: 800;
+}
+
+.pie-legend-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pie-legend-row {
+  display: grid;
+  grid-template-columns: 12px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 12px;
+  background: #ffffff;
+  border: 1px solid #e0f2fe;
+  border-radius: 12px;
+  font-size: 13px;
+}
+
+.pie-swatch {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+.swatch-stamp { background: #0ea5e9; }
+.swatch-backfill { background: #10b981; }
+.swatch-remain { background: #cbd5e1; }
+
+.pie-row-name {
+  font-weight: 700;
+  color: var(--ink-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pie-row-pct {
+  font-family: "Plus Jakarta Sans", sans-serif;
+  font-size: 14px;
+  font-weight: 800;
+  min-width: 42px;
+  text-align: right;
+}
+
+.pie-row-ml {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink-muted);
+  min-width: 72px;
+  text-align: right;
+}
+
+.mini-pie-strip-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink-muted);
+  margin-bottom: 8px;
+}
+
+.mini-pie-legend-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.trend-mini-pies {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scroll-snap-type: x proximity;
+  padding: 4px 2px 10px;
+}
+
+.mini-pie-item {
+  flex: 0 0 64px;
+  scroll-snap-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 4px 7px;
+  border-radius: 14px;
+  border: 1.5px solid #e2e8f0;
+  background: #ffffff;
+  cursor: pointer;
+  transition: transform 0.14s, border-color 0.16s, background 0.16s, box-shadow 0.16s;
+}
+
+.mini-pie-item:hover {
+  border-color: #7dd3fc;
+  background: #f0f9ff;
+  transform: translateY(-1px);
+}
+
+.mini-pie-item.reached {
+  border-color: #a7f3d0;
+  background: #f0fdf7;
+}
+
+.mini-pie-item.selected {
+  border-color: #0284c7;
+  background: #e0f2fe;
+  box-shadow: 0 4px 12px rgba(2, 132, 199, 0.18);
+}
+
+.mini-pie-ring-wrap {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+}
+
+.mini-pie-pct {
+  position: absolute;
+  font-family: "Plus Jakarta Sans", sans-serif;
+  font-size: 10px;
+  font-weight: 800;
+  color: var(--ink-primary);
+}
+
+.mini-pie-date {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--ink-secondary);
+  line-height: 1.2;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.mini-pie-date span {
+  display: block;
+  font-size: 9.5px;
+  color: var(--ink-muted);
+}
+
+/* 滑動式喝水明細（橫向日期卡片吸付滑動 ＋ 單日卡片內上下滑動） */
+.timeline-swipe-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+  padding: 7px 12px;
+  border-radius: 12px;
+  background: #f0f9ff;
+  border: 1px solid #bae6fd;
+}
+
+.timeline-swipe-hint {
+  font-size: 12px;
+  font-weight: 700;
+  color: #0369a1;
+}
+
+.timeline-swipe-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.timeline-swipe-counter {
+  font-family: "Plus Jakarta Sans", sans-serif;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--ink-primary);
+  min-width: 38px;
+  text-align: center;
+}
+
+.btn-swipe-arrow {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 1px solid #bae6fd;
+  background: #ffffff;
+  color: #0284c7;
+  font-size: 16px;
+  font-weight: 900;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background 0.14s, transform 0.12s;
+}
+
+.btn-swipe-arrow:hover:not(:disabled) {
+  background: #e0f2fe;
+}
+
+.btn-swipe-arrow:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.history-timeline.swipe-carousel {
+  display: flex;
+  flex-direction: row;
+  gap: 14px;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scroll-snap-type: x mandatory;
+  scroll-behavior: smooth;
+  padding: 2px 2px 12px;
+}
+
+.history-timeline.swipe-carousel .history-day-group {
+  flex: 0 0 min(440px, 88%);
+  scroll-snap-align: start;
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  background: #ffffff;
+  border: 1.5px solid #dbeafe;
+  border-radius: 18px;
+  box-shadow: 0 6px 18px rgba(2, 132, 199, 0.07);
+  overflow: hidden;
+}
+
+.history-timeline.swipe-carousel.is-single .history-day-group {
+  flex: 0 0 100%;
+}
+
+.history-timeline.swipe-carousel .history-day-head {
+  background: linear-gradient(135deg, #f0f9ff 0%, #f8fafc 100%);
+  border-bottom: 1px solid #e0f2fe;
+  padding: 12px 14px;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.history-day-scroll {
+  max-height: 360px;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 8px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+@media (max-width: 720px) {
+  .trend-pie-stage {
+    grid-template-columns: 1fr;
+    gap: 14px;
+    padding: 14px 12px;
+  }
+  .pie-donut-wrap,
+  .pie-donut-svg {
+    width: 152px;
+    height: 152px;
+  }
+  .pie-center-pct {
+    font-size: 26px;
+  }
+  .pie-legend-row {
+    padding: 7px 10px;
+    font-size: 12.5px;
+    gap: 6px;
+  }
+  .pie-row-ml {
+    min-width: 62px;
+    font-size: 11.5px;
+  }
+  .history-timeline.swipe-carousel .history-day-group {
+    flex: 0 0 90%;
+  }
+  .history-timeline.swipe-carousel.is-single .history-day-group {
+    flex: 0 0 100%;
+  }
+  .history-day-scroll {
+    max-height: 320px;
+  }
+}

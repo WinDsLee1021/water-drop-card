@@ -20,6 +20,7 @@
     schedEditMode: "workday",
     editingSlots: [],
     selectedHistoryDate: "",
+    pieRange: "today",
     justStampedSlotId: null,
     armedStampSlotId: null,
     armedStampTimer: null,
@@ -1013,12 +1014,17 @@
             </div>
           `;
         } else {
+          const bfDeducted = Number(slot.backfill_deducted_ml) || 0;
+          const extraNotes = [];
+          if (hasCarried) extraNotes.push(`含均分 +${slot.carried_ml}ml`);
+          if (bfDeducted > 0) extraNotes.push(slot.effective_ml === 0 ? "已由補記扣抵完畢" : `已扣補記 -${bfDeducted}ml`);
+          const subSuffix = extraNotes.length ? `（${extraNotes.join(" · ")}）` : "";
           bodyHtml = `
             <div class="cute-time-ml">
               <span class="cute-time">${escapeHtml(slot.time_str)}</span>
-              <span class="cute-ml">${formatNumber(slot.effective_ml)}ml</span>
+              <span class="cute-ml">${slot.effective_ml === 0 && bfDeducted > 0 ? "0ml 達標" : `${formatNumber(slot.effective_ml)}ml`}</span>
             </div>
-            <div class="cute-slot-sub">${escapeHtml(slot.label || "定時喝水")}${hasCarried ? `（含均分 +${slot.carried_ml}ml）` : ""}</div>
+            <div class="cute-slot-sub">${escapeHtml(slot.label || "定時喝水")}${subSuffix}</div>
             ${isLast ? `<span class="cute-goal-flag">🏁 22:00前達標</span>` : ""}
             <div class="stamp-actions">
               <div class="stamp-circle-wrap">
@@ -1333,7 +1339,148 @@
       .join("");
   }
 
-  // ==================== 喝水紀錄與趨勢頁 ====================
+  // ==================== 喝水紀錄與趨勢頁（百分比圓餅圖＋滑動明細） ====================
+  function renderTrendPieChart() {
+    const h = state.history;
+    const stage = $("#trendPieStage");
+    if (!h || !stage) return;
+
+    const goalPerDay = h.daily_goal_ml || 3000;
+    const trend = h.trend || [];
+    const selectedDate = state.selectedHistoryDate;
+
+    let scopeTitle = "";
+    let centerSub = "";
+    let totalGoal = goalPerDay;
+    let stampMl = 0;
+    let backfillMl = 0;
+    let totalMl = 0;
+    let reachedDaysCount = null;
+    let rangeDaysCount = 1;
+
+    if (selectedDate) {
+      const found = trend.find((d) => d.date_str === selectedDate);
+      const dayLogs = (h.logs || []).filter((lg) => lg.date_str === selectedDate);
+      stampMl = found?.stamp_ml != null
+        ? Number(found.stamp_ml)
+        : dayLogs.filter((l) => l.slot_id != null).reduce((s, l) => s + (Number(l.amount_ml) || 0), 0);
+      backfillMl = found?.backfill_ml != null
+        ? Number(found.backfill_ml)
+        : dayLogs.filter((l) => l.slot_id == null).reduce((s, l) => s + (Number(l.amount_ml) || 0), 0);
+      totalMl = found ? Number(found.total_ml) : stampMl + backfillMl;
+      totalGoal = goalPerDay;
+      scopeTitle = `${selectedDate} 單日喝水達成比例`;
+      centerSub = `${selectedDate.slice(5).replace("-", "/")} 達成率`;
+    } else if (state.pieRange === "7d" || state.pieRange === "14d") {
+      const slice = state.pieRange === "7d" ? trend.slice(-7) : trend;
+      rangeDaysCount = slice.length || (state.pieRange === "7d" ? 7 : 14);
+      totalGoal = goalPerDay * rangeDaysCount;
+      stampMl = slice.reduce((s, d) => s + (Number(d.stamp_ml) || 0), 0);
+      backfillMl = slice.reduce((s, d) => s + (Number(d.backfill_ml) || 0), 0);
+      totalMl = slice.reduce((s, d) => s + (Number(d.total_ml) || 0), 0);
+      reachedDaysCount = slice.filter((d) => d.reached).length;
+      scopeTitle = `近 ${rangeDaysCount} 天累計喝水達成比例（達標 ${reachedDaysCount} / ${rangeDaysCount} 天）`;
+      centerSub = `近 ${rangeDaysCount} 天達成率`;
+    } else {
+      const todayDs = getLocalDateStr(0);
+      const todayItem = trend.find((d) => d.date_str === todayDs) || trend[trend.length - 1];
+      stampMl = Number(todayItem?.stamp_ml) || 0;
+      backfillMl = Number(todayItem?.backfill_ml) || 0;
+      totalMl = Number(todayItem?.total_ml) || 0;
+      totalGoal = goalPerDay;
+      scopeTitle = `今日（${todayDs}）喝水達成比例`;
+      centerSub = "今日達成率";
+    }
+
+    const remainingMl = Math.max(0, totalGoal - totalMl);
+    const overMl = Math.max(0, totalMl - totalGoal);
+    const totalPct = totalGoal > 0 ? Math.round((totalMl / totalGoal) * 100) : 0;
+
+    // 圓餅各分區佔目標百分比（總圓周以 100% 為上限呈現）
+    const denom = Math.max(totalGoal, totalMl, 1);
+    const stampShare = totalMl >= totalGoal ? stampMl / denom : stampMl / Math.max(totalGoal, 1);
+    const backfillShare = totalMl >= totalGoal ? backfillMl / denom : backfillMl / Math.max(totalGoal, 1);
+    const remainShare = totalMl >= totalGoal ? 0 : remainingMl / Math.max(totalGoal, 1);
+
+    const stampPctLabel = totalGoal > 0 ? Math.round((stampMl / totalGoal) * 100) : 0;
+    const backfillPctLabel = totalGoal > 0 ? Math.round((backfillMl / totalGoal) * 100) : 0;
+    const remainPctLabel = totalGoal > 0 ? Math.max(0, 100 - Math.min(100, totalPct)) : 0;
+
+    const r = 64;
+    const circ = 2 * Math.PI * r;
+    const stampLen = Math.max(0, Math.min(circ, stampShare * circ));
+    const backfillLen = Math.max(0, Math.min(circ - stampLen, backfillShare * circ));
+    const remainLen = Math.max(0, circ - stampLen - backfillLen);
+
+    $$(".pie-range-btn").forEach((b) => {
+      b.classList.toggle("active", !selectedDate && b.dataset.pieRange === state.pieRange);
+    });
+
+    stage.innerHTML = `
+      <div class="pie-donut-wrap">
+        <svg class="pie-donut-svg" viewBox="0 0 168 168" aria-label="喝水百分比圓餅圖">
+          <circle cx="84" cy="84" r="${r}" fill="none" stroke="#e2e8f0" stroke-width="22" />
+          ${
+            stampLen > 0.5
+              ? `<circle cx="84" cy="84" r="${r}" fill="none" stroke="#0ea5e9" stroke-width="22"
+                   stroke-dasharray="${stampLen.toFixed(2)} ${(circ - stampLen).toFixed(2)}"
+                   stroke-dashoffset="0" transform="rotate(-90 84 84)" />`
+              : ""
+          }
+          ${
+            backfillLen > 0.5
+              ? `<circle cx="84" cy="84" r="${r}" fill="none" stroke="#10b981" stroke-width="22"
+                   stroke-dasharray="${backfillLen.toFixed(2)} ${(circ - backfillLen).toFixed(2)}"
+                   stroke-dashoffset="${(-stampLen).toFixed(2)}" transform="rotate(-90 84 84)" />`
+              : ""
+          }
+          ${
+            remainLen > 0.5 && totalMl === 0
+              ? `<circle cx="84" cy="84" r="${r}" fill="none" stroke="#e2e8f0" stroke-width="22" />`
+              : ""
+          }
+        </svg>
+        <div class="pie-donut-center">
+          <div class="pie-center-pct ${totalPct >= 100 ? "is-reached" : ""}">${totalPct}%</div>
+          <div class="pie-center-sub">${escapeHtml(centerSub)}</div>
+        </div>
+      </div>
+
+      <div class="pie-legend-panel">
+        <div class="pie-scope-title">${escapeHtml(scopeTitle)}</div>
+        <div class="pie-scope-sub">
+          已喝 <strong>${formatNumber(totalMl)} ml</strong> ／ 目標 ${formatNumber(totalGoal)} ml
+          ${
+            remainingMl > 0
+              ? `· <span class="pie-rem-highlight">剩餘 ${formatNumber(remainingMl)} ml</span>`
+              : `· <span class="pie-ok-highlight">🎉 已達標${overMl > 0 ? `（超標 +${formatNumber(overMl)} ml）` : ""}</span>`
+          }
+        </div>
+
+        <div class="pie-legend-list">
+          <div class="pie-legend-row">
+            <span class="pie-swatch swatch-stamp"></span>
+            <span class="pie-row-name">💧 集點蓋章喝水</span>
+            <strong class="pie-row-pct accent-sky">${stampPctLabel}%</strong>
+            <span class="pie-row-ml">${formatNumber(stampMl)} ml</span>
+          </div>
+          <div class="pie-legend-row">
+            <span class="pie-swatch swatch-backfill"></span>
+            <span class="pie-row-name">📝 補記先前喝水</span>
+            <strong class="pie-row-pct accent-emerald">${backfillPctLabel}%</strong>
+            <span class="pie-row-ml">${formatNumber(backfillMl)} ml</span>
+          </div>
+          <div class="pie-legend-row">
+            <span class="pie-swatch swatch-remain"></span>
+            <span class="pie-row-name">🫧 剩餘應喝水量</span>
+            <strong class="pie-row-pct">${remainPctLabel}%</strong>
+            <span class="pie-row-ml">${remainingMl > 0 ? `${formatNumber(remainingMl)} ml` : "0 ml（達標）"}</span>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
   function renderHistory() {
     const h = state.history;
     if (!h) return;
@@ -1343,33 +1490,63 @@
     $("#histReachedDays").textContent = `${h.summary.reached_days} 天`;
     $("#histAvg7Pct").textContent = `${h.summary.avg_7d_pct}%`;
 
-    // 渲染近 14 天趨勢圖
-    const maxMl = Math.max(h.daily_goal_ml || 2000, ...h.trend.map((d) => d.total_ml), 500);
+    renderTrendPieChart();
+
+    // 渲染近 14 天每日百分比小圓餅（水平滑動列）
     const trendEl = $("#trendChart");
+    const miniR = 17;
+    const miniCirc = 2 * Math.PI * miniR;
     trendEl.innerHTML = h.trend
       .map((d) => {
-        const barH = Math.max(d.total_ml > 0 ? 6 : 0, Math.min(100, Math.round((d.total_ml / maxMl) * 100)));
+        const clampedPct = Math.max(0, Math.min(100, Number(d.pct) || 0));
+        const fillLen = (clampedPct / 100) * miniCirc;
+        const strokeColor = d.reached ? "#10b981" : clampedPct > 0 ? "#0ea5e9" : "#cbd5e1";
         const sel = state.selectedHistoryDate === d.date_str ? "selected" : "";
         return `
-          <div class="trend-col ${d.reached ? "reached" : ""} ${sel}" data-trend-date="${d.date_str}" title="${d.date_str}：${formatNumber(d.total_ml)} ml (${d.pct}%)">
-            <div class="trend-ml-tip">${d.total_ml > 0 ? `${Math.round(d.total_ml / 100) / 10}L` : ""}</div>
-            <div class="trend-bar-wrap">
-              <div class="trend-bar-fill" style="height: ${barH}%"></div>
+          <button type="button" class="mini-pie-item ${d.reached ? "reached" : ""} ${sel}" data-trend-date="${d.date_str}" title="${d.date_str}：${formatNumber(d.total_ml)} ml (${d.pct}%)">
+            <div class="mini-pie-ring-wrap">
+              <svg viewBox="0 0 44 44" width="44" height="44" aria-hidden="true">
+                <circle cx="22" cy="22" r="${miniR}" fill="none" stroke="#e2e8f0" stroke-width="5.5" />
+                ${
+                  fillLen > 0.2
+                    ? `<circle cx="22" cy="22" r="${miniR}" fill="none" stroke="${strokeColor}" stroke-width="5.5"
+                         stroke-linecap="round"
+                         stroke-dasharray="${fillLen.toFixed(2)} ${(miniCirc - fillLen).toFixed(2)}"
+                         transform="rotate(-90 22 22)" />`
+                    : ""
+                }
+              </svg>
+              <span class="mini-pie-pct">${d.pct > 999 ? "999" : d.pct}%</span>
             </div>
-            <div class="trend-date-lbl">${d.label}<br/>(${d.weekday})</div>
-          </div>
+            <div class="mini-pie-date">${d.label}<span>(${d.weekday})</span></div>
+          </button>
         `;
       })
       .join("");
-    // 手機窄螢幕時自動捲動至最右側（優先顯示最新 7 天與今日）
+
+    // 自動捲動至最右側（優先顯示最新 7 天與今日）
     requestAnimationFrame(() => {
-      if (trendEl.scrollWidth > trendEl.clientWidth) {
+      if (trendEl.scrollWidth > trendEl.clientWidth && !state.selectedHistoryDate) {
         trendEl.scrollLeft = trendEl.scrollWidth;
       }
     });
 
     $("#clearDateFilterBtn").classList.toggle("hidden", !state.selectedHistoryDate);
     renderHistoryTimeline();
+  }
+
+  function updateTimelineSwipeCounter() {
+    const container = $("#historyTimeline");
+    const counter = $("#timelineSwipeCounter");
+    const cards = container ? container.querySelectorAll(".history-day-group") : [];
+    if (!counter || cards.length === 0) return;
+    if (cards.length === 1) {
+      counter.textContent = "1 / 1";
+      return;
+    }
+    const firstWidth = cards[0].getBoundingClientRect().width + 14;
+    const idx = Math.min(cards.length, Math.max(1, Math.round(container.scrollLeft / Math.max(firstWidth, 1)) + 1));
+    counter.textContent = `${idx} / ${cards.length}`;
   }
 
   function renderHistoryTimeline() {
@@ -1387,11 +1564,14 @@
 
     $("#historyListTitle").textContent = dateFilter
       ? `${dateFilter} 喝水明細（共 ${filtered.length} 筆）`
-      : `永久喝水歷程（共 ${filtered.length} 筆）`;
+      : `喝水明細（共 ${filtered.length} 筆）`;
 
     const container = $("#historyTimeline");
+    const swipeBar = $("#timelineSwipeBar");
     if (filtered.length === 0) {
-      container.innerHTML = `<div class="empty-state">目前尚無符合條件的喝水紀錄。您可以點擊左上角「<strong>＋ 補記先前喝水</strong>」登錄過往的喝水資訊！</div>`;
+      if (swipeBar) swipeBar.classList.add("hidden");
+      container.classList.remove("is-single");
+      container.innerHTML = `<div class="empty-state" style="width:100%;">目前尚無符合條件的喝水紀錄。您可以點擊左上角「<strong>＋ 補記先前喝水</strong>」登錄過往的喝水資訊！</div>`;
       return;
     }
 
@@ -1402,13 +1582,26 @@
       groups.get(lg.date_str).push(lg);
     }
 
+    const entries = Array.from(groups.entries());
     const goal = h.daily_goal_ml || 3000;
-    const sourceLabel = { stamp: "集點蓋章", backfill: "補記先前", extra: "額外補水" };
+    const sourceLabel = { stamp: "集點蓋章", backfill: "補記先前", extra: "補記喝水" };
 
-    container.innerHTML = Array.from(groups.entries())
+    container.classList.toggle("is-single", entries.length === 1);
+    if (swipeBar) {
+      swipeBar.classList.remove("hidden");
+      $("#timelineSwipeHint").textContent =
+        entries.length > 1
+          ? `👈 左右滑動切換日期（共 ${entries.length} 天），卡片內可上下滑動檢視明細`
+          : `↕️ 上下滑動檢視當日共 ${filtered.length} 筆喝水明細`;
+      $("#timelinePrevBtn").disabled = entries.length <= 1;
+      $("#timelineNextBtn").disabled = entries.length <= 1;
+    }
+
+    container.innerHTML = entries
       .map(([dateStr, items]) => {
         const dayMl = items.reduce((sum, x) => sum + Number(x.amount_ml), 0);
         const dayPts = items.reduce((sum, x) => sum + Number(x.points), 0);
+        const remMl = Math.max(0, goal - dayMl);
         const pct = Math.round((dayMl / goal) * 100);
         const rowsHtml = items
           .map((lg) => {
@@ -1421,7 +1614,7 @@
                     <div class="log-note">${escapeHtml(lg.note || "喝水紀錄")}</div>
                     <div class="log-tags">
                       <span class="mini-tag ${src}">${sourceLabel[src] || src}</span>
-                      ${lg.is_double ? `<span class="mini-tag double">⚡ 雙倍補水 ×${lg.multiplier}</span>` : ""}
+                      ${lg.is_double ? `<span class="mini-tag double">💧 均分補水</span>` : ""}
                     </div>
                   </div>
                 </div>
@@ -1443,15 +1636,21 @@
             <div class="history-day-head">
               <div class="history-day-title">📅 ${escapeHtml(dateStr)}</div>
               <div class="history-day-meta">
-                <span class="accent-sky">${formatNumber(dayMl)} ml（${pct}%）</span>
-                <span class="accent-emerald">共 ${dayPts} 點</span>
+                <span class="accent-sky">已喝 ${formatNumber(dayMl)} ml（${pct}%）</span>
+                <span class="${remMl === 0 ? "accent-emerald" : "accent-amber"}">${remMl === 0 ? "🎉 已達標" : `剩餘 ${formatNumber(remMl)} ml`}</span>
+                <span class="accent-emerald">${dayPts} 點</span>
               </div>
             </div>
-            ${rowsHtml}
+            <div class="history-day-scroll">
+              ${rowsHtml}
+            </div>
           </div>
         `;
       })
       .join("");
+
+    container.scrollLeft = 0;
+    updateTimelineSwipeCounter();
   }
 
   // ==================== 設定頁渲染 ====================
@@ -1819,7 +2018,7 @@
       .join("");
   }
 
-  function openBackfillModal(editLog = null) {
+  function openBackfillModal(editLog = null, defaultDate = null) {
     $("#backfillModal").classList.remove("hidden");
     if (editLog) {
       $("#backfillModalTitle").textContent = "✏️ 編輯喝水紀錄";
@@ -1834,8 +2033,8 @@
     } else {
       $("#backfillModalTitle").textContent = "＋ 補記先前喝水資訊";
       $("#bfEditId").value = "";
-      setBackfillDate(getLocalDateStr(1)); // 預設選「昨天」方便補登先前資料
-      setBackfillTime("10:00");
+      setBackfillDate(defaultDate || state.selectedHistoryDate || getLocalDateStr(0));
+      setBackfillTime(getNowHHMM());
       $("#bfAmountMl").value = 0;
       $("#bfIsDouble").checked = false;
       $("#bfNote").value = "";
@@ -2225,8 +2424,8 @@
     });
 
     // 補記先前喝水彈窗開關
-    $("#openBackfillFromCardBtn").addEventListener("click", () => openBackfillModal(null));
-    $("#openBackfillBtn").addEventListener("click", () => openBackfillModal(null));
+    $("#openBackfillFromCardBtn").addEventListener("click", () => openBackfillModal(null, getLocalDateStr(0)));
+    $("#openBackfillBtn").addEventListener("click", () => openBackfillModal(null, state.selectedHistoryDate || getLocalDateStr(0)));
     $("#closeBackfillModalBtn").addEventListener("click", closeBackfillModal);
     $("#cancelBackfillBtn").addEventListener("click", closeBackfillModal);
 
@@ -2345,7 +2544,20 @@
         playWaterDropSound(payload.is_double);
         renderTodayCard();
         renderHistory();
-        showToast(editId ? "已更新該筆喝水紀錄" : `已永久補記 ${payload.date_str} 喝水 ${payload.amount_ml} ml！`, "success");
+        const goalMl = state.history?.daily_goal_ml || state.today?.daily_goal_ml || 3000;
+        const daySum = (state.history?.daily_summaries || []).find((x) => x.date_str === payload.date_str);
+        const dayTotalMl = daySum ? Number(daySum.total_ml) : payload.amount_ml;
+        const dayRemMl = Math.max(0, goalMl - dayTotalMl);
+        const remMsg =
+          dayRemMl === 0
+            ? "該日總喝水量已達標 🎉"
+            : `該日剩餘應喝已同步扣除為 ${formatNumber(dayRemMl)} ml`;
+        showToast(
+          editId
+            ? `已更新 ${payload.date_str} 紀錄（${remMsg}）`
+            : `已補記 ${payload.date_str} 喝水 ${formatNumber(payload.amount_ml)} ml！${remMsg}`,
+          "success"
+        );
         if (!editId) {
           handleUnlockPopups(res, 380);
         }
@@ -2485,7 +2697,17 @@
       }
     });
 
-    // 歷史趨勢柱狀圖點選篩選
+    // 圓餅圖統計範圍切換（今日 / 近 7 天 / 近 14 天）
+    $$(".pie-range-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.pieRange = btn.dataset.pieRange || "today";
+        state.selectedHistoryDate = "";
+        $("#historyDateFilter").value = "";
+        renderHistory();
+      });
+    });
+
+    // 近 14 天每日小圓餅點選篩選
     $("#trendChart").addEventListener("click", (e) => {
       const col = e.target.closest("[data-trend-date]");
       if (!col) return;
@@ -2493,6 +2715,21 @@
       state.selectedHistoryDate = state.selectedHistoryDate === ds ? "" : ds;
       $("#historyDateFilter").value = state.selectedHistoryDate;
       renderHistory();
+    });
+
+    // 喝水明細滑動控制（左右箭頭與捲動進度更新）
+    $("#historyTimeline").addEventListener("scroll", updateTimelineSwipeCounter, { passive: true });
+    $("#timelinePrevBtn")?.addEventListener("click", () => {
+      const el = $("#historyTimeline");
+      const card = el?.querySelector(".history-day-group");
+      const step = card ? card.getBoundingClientRect().width + 14 : 360;
+      el?.scrollBy({ left: -step, behavior: "smooth" });
+    });
+    $("#timelineNextBtn")?.addEventListener("click", () => {
+      const el = $("#historyTimeline");
+      const card = el?.querySelector(".history-day-group");
+      const step = card ? card.getBoundingClientRect().width + 14 : 360;
+      el?.scrollBy({ left: step, behavior: "smooth" });
     });
 
     $("#clearDateFilterBtn").addEventListener("click", () => {
