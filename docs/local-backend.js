@@ -60,7 +60,7 @@
     return new TextDecoder("utf-8").decode(bytes);
   }
   const SECRET_TITLE_B64 = "6Kej6Y6W6Zqx6JeP542O5Yu1IDog5Y+v5ZCR5Y+m5LiA5Ly06Kix5LiA5YCL6aGY5pyb";
-  const SECRET_NOTE_B64 = "6KuL5omL5LiL55WZ5oOFfuaPr+WSqiDinafvuI8=";
+  const SECRET_NOTE_B64 = "6KuL5omL5LiL55WZ5oOFfuaPquWSqiDinaTvuI8=";
 
   function todayStr(daysAgo = 0) {
     const d = new Date();
@@ -402,12 +402,17 @@
           let migrated = false;
           if (parsed.settings.gender === undefined) parsed.settings.gender = "";
           if (parsed.settings.ntfy_enabled === undefined) parsed.settings.ntfy_enabled = false;
-          // 自動將既有的舊版隱藏彩蛋稱謂更新為「另一伴」
+          // 自動將既有的舊版隱藏彩蛋稱謂與註記更新為最新版本
           const latestSecretTitle = decodeUtf8B64(SECRET_TITLE_B64);
+          const latestSecretNote = decodeUtf8B64(SECRET_NOTE_B64);
           if (Array.isArray(parsed.hidden_rewards)) {
             parsed.hidden_rewards.forEach((hr) => {
               if (hr && typeof hr.title === "string" && hr.title !== latestSecretTitle) {
                 hr.title = latestSecretTitle;
+                migrated = true;
+              }
+              if (hr && typeof hr.note === "string" && hr.note !== latestSecretNote) {
+                hr.note = latestSecretNote;
                 migrated = true;
               }
             });
