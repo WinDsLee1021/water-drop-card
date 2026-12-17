@@ -952,12 +952,28 @@
       throw new Error(`無法連線至 ntfy 伺服器（${url}），請確認網址是否支援 HTTPS 與 CORS（${err?.message || "網路錯誤"}）`);
     }
     if (!res.ok) {
-      if (res.status === 429) {
-        throw new Error(
-          "ntfy.sh 免費匿名 IP 達每日額度上限（HTTP 429）。請至 https://ntfy.sh/signup 免費註冊並將 Access Token（tk_...）貼入上方「存取權杖 Token」欄位，即可獨享每日 250 則免費額度！"
-        );
+      let errData = {};
+      try {
+        errData = await res.json();
+      } catch {
+        // ignore non-JSON body
       }
-      throw new Error(`ntfy 推播失敗（HTTP ${res.status}）`);
+      if (res.status === 429) {
+        const isDailyQuota = Number(errData.code) === 42908 || /daily/i.test(String(errData.error || ""));
+        const err = new Error(
+          isDailyQuota
+            ? "ntfy.sh 免費匿名 IP 已達今日額度上限（HTTP 429）"
+            : "ntfy.sh 請求過於頻繁，請稍候再試（HTTP 429）"
+        );
+        err.status = 429;
+        err.ntfyCode = Number(errData.code) || 429;
+        err.isDailyQuota = isDailyQuota;
+        throw err;
+      }
+      const err = new Error(`ntfy 推播失敗（HTTP ${res.status}）`);
+      err.status = res.status;
+      err.ntfyCode = Number(errData.code) || res.status;
+      throw err;
     }
     return { ok: true, status: res.status };
   }

@@ -2025,13 +2025,22 @@
       let createdCount = 0;
       let skippedCount = 0;
       let lastTimeLabel = "";
+      const totalToProcess = targetDay.list.length;
+      let processedIdx = 0;
+
+      const sleepMs = (ms) => new Promise((r) => setTimeout(r, ms));
 
       for (const { slot, dateStr, targetSec } of targetDay.list) {
+        processedIdx += 1;
         const hasCarried = (slot.carried_ml || 0) > 0;
         const dedupKey = `${cfg.topic}|${dateStr}|${slot.time_str}|${slot.effective_ml}|${hasCarried ? 1 : 0}`;
         if (scheduledKeys.has(dedupKey)) {
           skippedCount += 1;
           continue;
+        }
+
+        if (!silent && btn) {
+          btn.textContent = `⏳ 同步中 (${processedIdx} / ${totalToProcess})...`;
         }
 
         const title = hasCarried
@@ -2041,20 +2050,38 @@
           ? `[${dateStr} ${slot.time_str}] ${slot.label || "定時補水"} — 因先前時段（${(slot.carried_from || []).join("、")}）無法喝水，水量已平均分配至剩餘次數，本次目標共 ${slot.effective_ml} ml！點此回集點卡蓋章。`
           : `[${dateStr} ${slot.time_str}] ${slot.label || "定時喝水"} — 目標 ${slot.effective_ml} ml，喝完點此回水滴集點卡蓋章集點！`;
 
-        await sendNtfyPush({
+        const pushArgs = {
           title,
           message,
           priority: hasCarried ? 4 : 3,
           tags: ["droplet"],
           delay: String(targetSec),
           cfgOverride: cfg,
-        });
+        };
+
+        // 遇到瞬發頻率限制（非每日總額上限）自動暫停 1.6 秒重試一次
+        try {
+          await sendNtfyPush(pushArgs);
+        } catch (firstErr) {
+          if (firstErr?.status === 429 && !firstErr?.isDailyQuota) {
+            await sleepMs(1600);
+            await sendNtfyPush(pushArgs);
+          } else {
+            throw firstErr;
+          }
+        }
+
         scheduledKeys.add(dedupKey);
+        saveNtfyScheduledKeySet(scheduledKeys); // 逐筆即時保存，避免中途限額導致重複預約
         createdCount += 1;
         lastTimeLabel = `${dateStr} ${slot.time_str}`;
+
+        // 溫和節流 380ms，避免觸發 ntfy.sh 瞬發頻率限制
+        if (processedIdx < totalToProcess) {
+          await sleepMs(380);
+        }
       }
 
-      saveNtfyScheduledKeySet(scheduledKeys);
       try {
         localStorage.setItem("wdc_ntfy_last_daily_sync", targetDay.dateStr);
       } catch {
@@ -2085,7 +2112,25 @@
         showToast(`${dayWord} 無新的待預約時段`, "warn");
       }
     } catch (err) {
-      if (!silent) showToast(`預約同步失敗：${err.message}`, "error");
+      if (!silent) {
+        if (err?.status === 429 && statusBox) {
+          statusBox.classList.remove("hidden");
+          statusBox.innerHTML = `
+            <div class="ntfy-guide-result">
+              <strong>⚠️ ntfy 免費匿名 IP 額度已滿（HTTP 429）</strong>
+              <p>未填 Token 時會與共用 IP 搶免費額度；只要 30 秒免費註冊 <code>ntfy.sh</code> 並貼上自己的 <code>tk_...</code> 權杖，即可獨享每日 250 則免費額度（零 429）：</p>
+              <div class="ntfy-guide-actions">
+                <a class="btn btn-primary btn-sm" href="https://ntfy.sh/signup" target="_blank" rel="noopener noreferrer">🔑 免費註冊 ntfy.sh</a>
+                <a class="btn btn-outline btn-sm" href="https://ntfy.sh/account" target="_blank" rel="noopener noreferrer">📋 前往 Account 領取 tk_...</a>
+              </div>
+              <p class="ntfy-guide-sub">領取後貼入上方「<strong>存取權杖 Token</strong>」按儲存，再點一次「同步每日排程」即可無縫補齊剩餘時段（已成功預約的不會重複發送）。</p>
+            </div>
+          `;
+          showToast("匿名 IP 達上限（HTTP 429），請見下方一鍵免費領取 Token 引導", "warn");
+        } else {
+          showToast(`預約同步失敗：${err.message}`, "error");
+        }
+      }
     } finally {
       if (!silent && btn) {
         btn.disabled = false;
