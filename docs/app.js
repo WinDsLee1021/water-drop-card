@@ -1783,7 +1783,7 @@
   },
 };`;
 
-  function triggerNtfyViaOfficialGet({ title, message, priority = 3, tags = ["droplet"], delay = null, successToast }) {
+  function showPublicNtfyStaticGuide(actionLabel = "推播通知") {
     const cfg = getDraftNtfyConfig();
     if (!cfg.topic) {
       showToast("請先填入或點擊「🎲 隨機產生」建立 ntfy 專屬頻道名稱！", "warn");
@@ -1792,31 +1792,44 @@
     if ($("#ntfyTopicInput") && $("#ntfyTopicInput").value.trim() !== cfg.topic) {
       $("#ntfyTopicInput").value = cfg.topic;
     }
-    const publishUrl = buildNtfyOfficialGetUrl({
-      server_url: cfg.server_url,
-      topic: cfg.topic,
-      title,
-      message,
-      priority,
-      tags,
-      delay,
-      click_url: window.location.href.split("?")[0],
-    });
-    // 於點擊手勢當下同步開啟 ntfy 官方 GET 發布連結，避開 GitHub Pages 跨網域 CORS 封鎖（Load failed）
-    const win = window.open(publishUrl, "_blank", "noopener,noreferrer");
     const statusBox = $("#ntfySyncStatus");
     if (statusBox) {
       statusBox.classList.remove("hidden");
       statusBox.innerHTML = `
         <div class="ntfy-guide-result">
-          <strong>${win ? "✅ 已開啟 ntfy 官方發布通道送出推播！" : "📲 請點下方官方連結送出推播（瀏覽器阻擋自動彈窗）："}</strong>
-          <p>頻道 <code>${escapeHtml(cfg.topic)}</code> — 新分頁顯示 JSON 即代表 ntfy 伺服器已收到並推播至您的 iPhone！</p>
-          <a class="btn btn-soft-primary btn-sm" href="${escapeHtml(publishUrl)}" target="_blank" rel="noopener noreferrer">🌐 直接點此送出 ntfy 推播</a>
+          <strong>⚠️ ntfy.sh 公開主機已封鎖來自 GitHub Pages 的直接推播（錯誤碼 40399）</strong>
+          <p>您的頻道 <code>${escapeHtml(cfg.topic)}</code> 設定正確，但 <code>ntfy.sh</code> 防火牆會阻擋所有 <code>github.io</code> 網站發起的「${escapeHtml(actionLabel)}」。請擇一使用以下 100% 可用方式：</p>
+          <div class="ntfy-guide-actions">
+            <button type="button" id="copyCfWorkerBtn" class="btn btn-primary btn-sm">📋 複製免費 Cloudflare Worker 轉發碼</button>
+            <button type="button" id="fallbackLocalNotifBtn" class="btn btn-soft-primary btn-sm">🔔 立即測試本機通知與音效</button>
+            <a class="btn btn-outline btn-sm" href="https://ntfy.sh/app" target="_blank" rel="noopener noreferrer">🌐 開啟 ntfy.sh 網頁版</a>
+          </div>
+          <p class="ntfy-guide-sub">💡 <strong>推薦永久解法：</strong>將 15 行轉發碼免費部署至 Cloudflare Worker，再把 Worker 網址貼入上方「<strong>ntfy 伺服器網址</strong>」欄位儲存，即可在 iPhone 線上版直接一鍵測試與同步未來 3 天鎖屏推播！（或於電腦開啟本機版 <code>start.bat</code> 直連推播）</p>
         </div>
       `;
+      const copyBtn = $("#copyCfWorkerBtn");
+      if (copyBtn) {
+        copyBtn.addEventListener("click", async () => {
+          try {
+            await navigator.clipboard.writeText(CLOUDFLARE_WORKER_SNIPPET);
+            showToast("已複製 15 行 Cloudflare Worker 轉發程式碼！部署後貼上網址即可一鍵推播", "success");
+          } catch {
+            showToast("複製失敗，請改用電腦瀏覽器或請助手協助部署 Worker", "warn");
+          }
+        });
+      }
+      const fallbackBtn = $("#fallbackLocalNotifBtn");
+      if (fallbackBtn) {
+        fallbackBtn.addEventListener("click", () => {
+          showReminderBanner({
+            title: "💧 水滴集點卡｜本機通知測試成功！",
+            desc: "目前裝置的畫面提醒與水滴音效運作正常；搭配 Cloudflare Worker 或本機伺服器即可啟用鎖屏推播！",
+            isDouble: false,
+          });
+        });
+      }
     }
-    playWaterDropSound(priority >= 4);
-    showToast(successToast || "📲 已透過 ntfy 官方通道送出測試推播！請查看 iPhone 通知", "success");
+    showToast("公開 ntfy.sh 封鎖 github.io 直接推播，已顯示可用解決方式！", "warn");
   }
 
   async function sendNtfyPush({ title, message, priority = 3, tags = ["droplet"], delay = null, cfgOverride = null }) {
@@ -1863,52 +1876,9 @@
     updateNtfyBadge();
 
     const statusBox = $("#ntfySyncStatus");
-    // 若在純靜態 GitHub Pages 且使用公開 ntfy.sh，ntfy.sh 禁止瀏覽器跨網域批次 POST（會出現 Load failed）
+    // 若在純靜態 GitHub Pages 且使用公開 ntfy.sh，ntfy.sh 會以 40399 阻擋所有來自 github.io 的推播
     if (isPublicNtfyStaticMode(cfg.server_url)) {
-      const nextSlot = (state.today?.slots || []).find((sl) => !sl.stamped && !sl.is_blocked);
-      let nextSlotBtnHtml = "";
-      if (nextSlot) {
-        const now = new Date();
-        const [hh, mm] = String(nextSlot.time_str).split(":").map(Number);
-        const tDt = new Date(now.getFullYear(), now.getMonth(), now.getDate(), hh, mm, 0);
-        const tSec = Math.floor(tDt.getTime() / 1000);
-        const delayArg = tSec > Math.floor(Date.now() / 1000) + 20 ? String(tSec) : null;
-        const nextUrl = buildNtfyOfficialGetUrl({
-          server_url: cfg.server_url,
-          topic: cfg.topic,
-          title: `💧 水滴提醒：喝水 ${nextSlot.effective_ml} ml`,
-          message: `${nextSlot.time_str} · ${nextSlot.label || "定時喝水"} — 目標 ${nextSlot.effective_ml} ml，喝完記得蓋章集點！`,
-          priority: 3,
-          tags: ["droplet"],
-          delay: delayArg,
-          click_url: window.location.href.split("?")[0],
-        });
-        nextSlotBtnHtml = `<a class="btn btn-primary btn-sm" href="${escapeHtml(nextUrl)}" target="_blank" rel="noopener noreferrer">⏰ 立即預約下一杯（${escapeHtml(nextSlot.time_str)} · ${nextSlot.effective_ml}ml）</a>`;
-      }
-      statusBox.classList.remove("hidden");
-      statusBox.innerHTML = `
-        <div class="ntfy-guide-result">
-          <strong>⚠️ ntfy.sh 公開主機限制說明（已為您避開 Load failed）</strong>
-          <p><code>ntfy.sh</code> 公開伺服器禁止純靜態網頁（如 GitHub Pages）在背景批次跨網域推播。您可以選擇以下任一官方支援方式：</p>
-          <div class="ntfy-guide-actions">
-            ${nextSlotBtnHtml}
-            <button type="button" id="copyCfWorkerBtn" class="btn btn-outline btn-sm">📋 複製免費 Cloudflare Worker 轉發碼</button>
-          </div>
-          <p class="ntfy-guide-sub">💡 若想直接在線上版一鍵自動同步未來 3 天，只需把複製的 15 行程式部署到免費 Cloudflare Worker，再將 Worker 網址貼入上方「ntfy 伺服器網址」即可；或於電腦開啟本機版（<code>start.bat</code>）執行一鍵同步。</p>
-        </div>
-      `;
-      const copyBtn = $("#copyCfWorkerBtn");
-      if (copyBtn) {
-        copyBtn.addEventListener("click", async () => {
-          try {
-            await navigator.clipboard.writeText(CLOUDFLARE_WORKER_SNIPPET);
-            showToast("已複製 Cloudflare Worker 轉發程式碼！部署後貼上網址即可免限制同步", "success");
-          } catch {
-            showToast("複製失敗，請改用桌面瀏覽器或手動複製", "warn");
-          }
-        });
-      }
-      showToast("公開 ntfy.sh 禁止網頁背景批次推播，已顯示可用解決方案！", "info");
+      showPublicNtfyStaticGuide("未來 3 天排程同步");
       return;
     }
 
@@ -3092,13 +3062,7 @@
     $("#ntfyTestNormalBtn").addEventListener("click", async () => {
       const cfg = getDraftNtfyConfig();
       if (isPublicNtfyStaticMode(cfg.server_url)) {
-        triggerNtfyViaOfficialGet({
-          title: "💧 水滴集點卡｜ntfy 推播測試成功！",
-          message: "太棒了！您的 iPhone 已成功串接水滴集點卡 ntfy 推播，時間到將準時提醒您喝水蓋章！",
-          priority: 3,
-          tags: ["droplet", "tada"],
-          successToast: "📲 已透過 ntfy 官方通道送出測試推播！請查看您的 iPhone 通知",
-        });
+        showPublicNtfyStaticGuide("立即測試推播");
         return;
       }
       try {
@@ -3118,13 +3082,7 @@
     $("#ntfyTestDoubleBtn").addEventListener("click", async () => {
       const cfg = getDraftNtfyConfig();
       if (isPublicNtfyStaticMode(cfg.server_url)) {
-        triggerNtfyViaOfficialGet({
-          title: "💧 均分補水 ntfy 測試！（420 ml，含均分 +70 ml）",
-          message: "因為先前時段無法喝水，該次水量已平均分配至今日剩餘喝水次數，喝完記得蓋章！",
-          priority: 4,
-          tags: ["droplet"],
-          successToast: "💧 已透過 ntfy 官方通道送出均分補水推播！請查看您的手機",
-        });
+        showPublicNtfyStaticGuide("均分補水測試推播");
         return;
       }
       try {
@@ -3145,14 +3103,7 @@
       const targetSec = Math.floor(Date.now() / 1000) + 15;
       const cfg = getDraftNtfyConfig();
       if (isPublicNtfyStaticMode(cfg.server_url)) {
-        triggerNtfyViaOfficialGet({
-          title: "🔒 15 秒鎖屏 ntfy 實測成功！",
-          message: "即使手機鎖屏或關掉網頁，ntfy 雲端依然準時送達喝水提醒！💧",
-          priority: 4,
-          tags: ["bell", "droplet"],
-          delay: String(targetSec),
-          successToast: "⏱ 已透過 ntfy 官方通道預約 15 秒後推播！現在可鎖上 iPhone 螢幕實測",
-        });
+        showPublicNtfyStaticGuide("15 秒鎖屏預約推播");
         return;
       }
       try {
