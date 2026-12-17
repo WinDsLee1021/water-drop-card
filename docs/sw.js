@@ -1,11 +1,11 @@
 /* 水滴集點卡 Service Worker v6 — 確保 iOS PWA 自動抓取最新版 HTML 與靜態資源 */
-const CACHE_NAME = "water-drop-card-v18";
+const CACHE_NAME = "water-drop-card-v19";
 const CORE_ASSETS = [
   "./",
   "./index.html",
-  "./styles.css?v=18",
-  "./local-backend.js?v=18",
-  "./app.js?v=18",
+  "./styles.css?v=19",
+  "./local-backend.js?v=19",
+  "./app.js?v=19",
   "./manifest.json",
   "./icon.svg",
   "./apple-touch-icon.png",

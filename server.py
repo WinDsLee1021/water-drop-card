@@ -97,7 +97,7 @@ ENCOURAGEMENT_QUOTES = [
 
 MILESTONE_STEP = 8
 HIDDEN_STREAK_DAYS = 5
-HIDDEN_REWARD_TITLE = "解鎖隱藏獎勵 : 可向老公要求一個願望"
+HIDDEN_REWARD_TITLE = "解鎖隱藏獎勵 : 可向另一伴許一個願望"
 HIDDEN_REWARD_NOTE = "請手下留情~揪咪 ❤️"
 
 
@@ -490,6 +490,7 @@ def init_db() -> None:
             ("ntfy_topic", "TEXT NOT NULL DEFAULT ''"),
             ("ntfy_token", "TEXT NOT NULL DEFAULT ''"),
             ("phase_config_json", "TEXT NOT NULL DEFAULT ''"),
+            ("gender", "TEXT NOT NULL DEFAULT ''"),
         ]
         need_phase_upgrade = "phase_config_json" not in existing_cols
         for col, col_def in migrations:
@@ -579,6 +580,11 @@ def init_db() -> None:
                         "UPDATE user_settings SET weekday_start_time = ?, weekday_slot_count = ? WHERE id = 1",
                         (rest_slots[0]["time_str"], len(rest_slots)),
                     )
+        # 自動將既有的舊版隱藏彩蛋稱謂同步更新為「另一伴」
+        conn.execute(
+            "UPDATE hidden_rewards SET title = ? WHERE title != ?",
+            (HIDDEN_REWARD_TITLE, HIDDEN_REWARD_TITLE),
+        )
         conn.commit()
     finally:
         conn.close()
@@ -595,6 +601,7 @@ def get_settings_dict(conn: sqlite3.Connection) -> dict[str, Any]:
     return {
         "onboarded": bool(row["onboarded"]),
         "display_name": auth["display_name"] if auth else "我的私人水滴",
+        "gender": row["gender"] if "gender" in row.keys() and row["gender"] else "",
         "weight_kg": float(row["weight_kg"]),
         "daily_goal_ml": int(row["daily_goal_ml"]),
         "use_weight_formula": bool(row["use_weight_formula"]),
@@ -1376,10 +1383,12 @@ class WaterDropHandler(BaseHTTPRequestHandler):
                 auth_row = conn.execute("SELECT display_name, created_at FROM app_auth WHERE id = 1").fetchone()
                 has_pw = auth_row is not None
                 authed = self._is_authenticated(conn) if has_pw else False
+                s_row = conn.execute("SELECT gender FROM user_settings WHERE id = 1").fetchone()
                 payload: dict[str, Any] = {
                     "has_password": has_pw,
                     "authenticated": authed,
                     "display_name": auth_row["display_name"] if auth_row else "水滴集點卡",
+                    "gender": s_row["gender"] if s_row and s_row["gender"] else "",
                 }
                 if authed:
                     payload["settings"] = get_settings_dict(conn)
@@ -1516,6 +1525,9 @@ class WaterDropHandler(BaseHTTPRequestHandler):
                     return
                 password = str(body.get("password", "")).strip()
                 display_name = str(body.get("display_name", "")).strip() or "我的私人水滴"
+                gender = str(body.get("gender", "")).strip()
+                if gender not in ("female", "male", "unspecified"):
+                    gender = ""
                 remember = bool(body.get("remember", True))
                 if len(password) < 4:
                     self._send_json({"error": "密碼長度至少需要 4 個字元。"}, status=400)
@@ -1526,6 +1538,8 @@ class WaterDropHandler(BaseHTTPRequestHandler):
                     "INSERT INTO app_auth (id, display_name, password_salt, password_hash, created_at, updated_at) VALUES (1, ?, ?, ?, ?, ?)",
                     (display_name, salt, pw_hash, ts, ts),
                 )
+                if gender:
+                    conn.execute("UPDATE user_settings SET gender = ?, updated_at = ? WHERE id = 1", (gender, ts))
                 conn.commit()
                 cookie_hdr = self._create_session_cookie(conn, remember=remember)
                 self._send_json(
@@ -1540,10 +1554,14 @@ class WaterDropHandler(BaseHTTPRequestHandler):
                     self._send_json({"error": "尚未建立私人密碼，請先設定密碼。"}, status=400)
                     return
                 password = str(body.get("password", "")).strip()
+                gender = str(body.get("gender", "")).strip()
                 remember = bool(body.get("remember", True))
                 if not verify_password(password, auth_row["password_salt"], auth_row["password_hash"]):
                     self._send_json({"error": "密碼不正確，請重新輸入。"}, status=401)
                     return
+                if gender in ("female", "male", "unspecified"):
+                    conn.execute("UPDATE user_settings SET gender = ?, updated_at = ? WHERE id = 1", (gender, iso_now()))
+                    conn.commit()
                 cookie_hdr = self._create_session_cookie(conn, remember=remember)
                 self._send_json(
                     {

@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=18" />
+  <link rel="stylesheet" href="./styles.css?v=19" />
 </head>
 <body>
   <!-- 頂部即時喝水提醒橫幅 -->
@@ -64,6 +64,15 @@
           <input id="setupDisplayName" type="text" maxlength="24" placeholder="例如：我的私人水滴" value="我的私人水滴" autocomplete="nickname" />
         </div>
         <div class="form-group">
+          <label>性別（選填）</label>
+          <input id="setupGender" type="hidden" value="" />
+          <div class="gender-picker-grid" data-gender-group="setup" role="radiogroup" aria-label="選擇性別">
+            <button type="button" class="gender-pill-btn" data-gender-val="female">👩 女性</button>
+            <button type="button" class="gender-pill-btn" data-gender-val="male">👨 男性</button>
+            <button type="button" class="gender-pill-btn" data-gender-val="unspecified">✨ 保密</button>
+          </div>
+        </div>
+        <div class="form-group">
           <label for="setupPassword">設定登入密碼（至少 4 碼）</label>
           <div class="password-input-wrap">
             <input id="setupPassword" type="password" minlength="4" required placeholder="請輸入您的私人密碼" autocomplete="new-password" />
@@ -88,6 +97,15 @@
 
       <!-- 一般密碼登入表單 -->
       <form id="loginPasswordForm" class="auth-form hidden">
+        <div class="form-group">
+          <label>性別（選填）</label>
+          <input id="loginGender" type="hidden" value="" />
+          <div class="gender-picker-grid" data-gender-group="login" role="radiogroup" aria-label="選擇性別">
+            <button type="button" class="gender-pill-btn" data-gender-val="female">👩 女性</button>
+            <button type="button" class="gender-pill-btn" data-gender-val="male">👨 男性</button>
+            <button type="button" class="gender-pill-btn" data-gender-val="unspecified">✨ 保密</button>
+          </div>
+        </div>
         <div class="form-group">
           <label for="loginPassword">輸入私人密碼解鎖</label>
           <div class="password-input-wrap">
@@ -1000,7 +1018,7 @@
     </div>
   </div>
 
-  <script src="./local-backend.js?v=18"></script>
-  <script src="./app.js?v=18"></script>
+  <script src="./local-backend.js?v=19"></script>
+  <script src="./app.js?v=19"></script>
 </body>
 </html>

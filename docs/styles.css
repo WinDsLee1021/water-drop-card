@@ -4296,3 +4296,41 @@ input:focus, select:focus {
   font-size: 12px !important;
   color: var(--ink-muted) !important;
 }
+
+/* 登入畫面性別選擇膠囊組（v19） */
+.gender-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.gender-pill-btn {
+  min-height: 44px;
+  padding: 8px 6px;
+  border-radius: 13px;
+  border: 1.5px solid #cbd5e1;
+  background: #f8fafc;
+  color: var(--ink-secondary);
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  transition: all 0.16s ease;
+}
+
+.gender-pill-btn:hover {
+  border-color: #7dd3fc;
+  background: #f0f9ff;
+  color: var(--sky-700);
+}
+
+.gender-pill-btn.active {
+  border-color: #0284c7;
+  background: linear-gradient(135deg, #e0f2fe 0%, #bae6fd 100%);
+  color: #0369a1;
+  box-shadow: 0 4px 12px rgba(2, 132, 199, 0.18);
+}

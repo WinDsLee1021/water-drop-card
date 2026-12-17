@@ -11,6 +11,7 @@
     authenticated: false,
     hasPassword: false,
     displayName: "我的私人水滴",
+    gender: "",
     settings: null,
     today: null,
     schedules: { workday: [], weekday: [] },
@@ -551,6 +552,7 @@
       state.hasPassword = status.has_password;
       state.authenticated = status.authenticated;
       state.displayName = status.display_name || "我的私人水滴";
+      state.gender = status.gender || status.settings?.gender || "";
 
       if (!status.authenticated) {
         showAuthView(status.has_password);
@@ -560,6 +562,17 @@
     } catch (err) {
       showToast(`無法連線至伺服器：${err.message}`, "error");
     }
+  }
+
+  function setAuthGenderSelection(group, val) {
+    const clean = ["female", "male", "unspecified"].includes(val) ? val : "";
+    const input = $(group === "setup" ? "#setupGender" : "#loginGender");
+    if (input) input.value = clean;
+    $$(`.gender-picker-grid[data-gender-group="${group}"] .gender-pill-btn`).forEach((btn) => {
+      const active = btn.dataset.genderVal === clean;
+      btn.classList.toggle("active", active);
+      btn.setAttribute("aria-checked", active ? "true" : "false");
+    });
   }
 
   function showAuthView(hasPassword) {
@@ -576,6 +589,7 @@
       $("#loginPasswordForm").classList.remove("hidden");
       $("#loginPassword").value = "";
       $("#loginError").classList.add("hidden");
+      setAuthGenderSelection("login", state.gender || state.settings?.gender || "");
       if (!isCoarsePointer) setTimeout(() => $("#loginPassword").focus(), 60);
     } else {
       $("#authHeading").textContent = "水滴集點卡";
@@ -583,6 +597,7 @@
       $("#loginPasswordForm").classList.add("hidden");
       $("#setupPasswordForm").classList.remove("hidden");
       $("#setupError").classList.add("hidden");
+      setAuthGenderSelection("setup", state.gender || "");
       if (!isCoarsePointer) setTimeout(() => $("#setupPassword").focus(), 60);
     }
   }
@@ -592,6 +607,7 @@
     state.authenticated = true;
     state.settings = data.settings;
     state.displayName = data.settings.display_name || "我的私人水滴";
+    state.gender = data.settings.gender || state.gender || "";
     state.today = data.today;
     state.schedules = data.schedules;
     state.history = data.history;
@@ -2283,10 +2299,24 @@
       });
     });
 
+    // 登入／初次設定性別選擇按鈕
+    $$(".gender-picker-grid").forEach((grid) => {
+      grid.addEventListener("click", (e) => {
+        const btn = e.target.closest(".gender-pill-btn");
+        if (!btn) return;
+        const group = grid.dataset.genderGroup;
+        const val = btn.dataset.genderVal || "";
+        const curInput = $(group === "setup" ? "#setupGender" : "#loginGender");
+        const nextVal = curInput && curInput.value === val ? "" : val;
+        setAuthGenderSelection(group, nextVal);
+      });
+    });
+
     // 首次設定私人密碼
     $("#setupPasswordForm").addEventListener("submit", async (e) => {
       e.preventDefault();
       const display_name = $("#setupDisplayName").value.trim() || "我的私人水滴";
+      const gender = $("#setupGender")?.value || "";
       const password = $("#setupPassword").value.trim();
       const confirm = $("#setupPasswordConfirm").value.trim();
       const remember = $("#setupRemember").checked;
@@ -2306,8 +2336,9 @@
       try {
         await api("/api/auth/setup", {
           method: "POST",
-          body: { display_name, password, remember },
+          body: { display_name, gender, password, remember },
         });
+        state.gender = gender;
         showToast("私人密碼建立成功！歡迎使用水滴集點卡", "success");
         await loadBootstrapAndShowApp();
       } catch (err) {
@@ -2320,11 +2351,13 @@
     $("#loginPasswordForm").addEventListener("submit", async (e) => {
       e.preventDefault();
       const password = $("#loginPassword").value.trim();
+      const gender = $("#loginGender")?.value || "";
       const remember = $("#loginRemember").checked;
       const errBox = $("#loginError");
       errBox.classList.add("hidden");
       try {
-        await api("/api/auth/login", { method: "POST", body: { password, remember } });
+        await api("/api/auth/login", { method: "POST", body: { password, gender, remember } });
+        if (gender) state.gender = gender;
         showToast("解鎖成功，歡迎回來！", "success");
         await loadBootstrapAndShowApp();
       } catch (err) {

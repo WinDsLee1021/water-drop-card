@@ -59,7 +59,7 @@
     const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
     return new TextDecoder("utf-8").decode(bytes);
   }
-  const SECRET_TITLE_B64 = "6Kej6Y6W6Zqx6JeP542O5Y+1IDog5Y+v5ZCR6ICB5YWs6KaB5rGC5LiA5YCL6aGY5pyb";
+  const SECRET_TITLE_B64 = "6Kej6Y6W6Zqx6JeP542O5Yu1IDog5Y+v5ZCR5Y+m5LiA5Ly06Kix5LiA5YCL6aGY5pyb";
   const SECRET_NOTE_B64 = "6KuL5omL5LiL55WZ5oOFfuaPr+WSqiDinafvuI8=";
 
   function todayStr(daysAgo = 0) {
@@ -378,6 +378,7 @@
         weekday_slot_count: weekday.length,
         weekly_modes: { ...DEFAULT_WEEKLY_MODES },
         phase_config: phaseConfig,
+        gender: "",
         ntfy_enabled: false,
         ntfy_server: "https://ntfy.sh",
         ntfy_topic: "",
@@ -399,7 +400,18 @@
         const parsed = JSON.parse(raw);
         if (parsed && parsed.settings && parsed.slots) {
           let migrated = false;
+          if (parsed.settings.gender === undefined) parsed.settings.gender = "";
           if (parsed.settings.ntfy_enabled === undefined) parsed.settings.ntfy_enabled = false;
+          // 自動將既有的舊版隱藏彩蛋稱謂更新為「另一伴」
+          const latestSecretTitle = decodeUtf8B64(SECRET_TITLE_B64);
+          if (Array.isArray(parsed.hidden_rewards)) {
+            parsed.hidden_rewards.forEach((hr) => {
+              if (hr && typeof hr.title === "string" && hr.title !== latestSecretTitle) {
+                hr.title = latestSecretTitle;
+                migrated = true;
+              }
+            });
+          }
           if (!parsed.settings.ntfy_server) parsed.settings.ntfy_server = "https://ntfy.sh";
           if (parsed.settings.ntfy_topic === undefined) parsed.settings.ntfy_topic = "";
           if (parsed.settings.ntfy_token === undefined) parsed.settings.ntfy_token = "";
@@ -973,6 +985,7 @@
         has_password: hasPw,
         authenticated: authed,
         display_name: db.auth ? db.auth.display_name : "水滴集點卡",
+        gender: db.settings.gender || "",
       };
       if (authed) res.settings = { ...db.settings, display_name: db.auth.display_name };
       return res;
@@ -982,13 +995,15 @@
       if (db.auth) throw new Error("私人密碼已設定，請直接使用密碼登入。");
       const password = String(body.password || "").trim();
       const displayName = String(body.display_name || "").trim() || "我的私人水滴";
+      const gender = ["female", "male", "unspecified"].includes(body.gender) ? body.gender : "";
       if (password.length < 4) throw new Error("密碼長度至少需要 4 個字元。");
       const { salt, hash } = await hashPassword(password);
       db.auth = { display_name: displayName, salt, hash, created_at: nowIso(), updated_at: nowIso() };
       db.settings.display_name = displayName;
+      db.settings.gender = gender;
       saveDb(db);
       setSession(body.remember !== false);
-      return { ok: true, display_name: displayName, settings: db.settings };
+      return { ok: true, display_name: displayName, gender, settings: db.settings };
     }
 
     if (method === "POST" && path === "/api/auth/login") {
@@ -1000,8 +1015,13 @@
         err.status = 401;
         throw err;
       }
+      if (["female", "male", "unspecified"].includes(body.gender)) {
+        db.settings.gender = body.gender;
+        db.settings.updated_at = nowIso();
+        saveDb(db);
+      }
       setSession(body.remember !== false);
-      return { ok: true, display_name: db.auth.display_name, settings: db.settings };
+      return { ok: true, display_name: db.auth.display_name, gender: db.settings.gender || "", settings: db.settings };
     }
 
     if (method === "POST" && path === "/api/auth/logout") {
