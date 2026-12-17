@@ -1678,7 +1678,7 @@
 
     $("#ntfyEnabledToggle").checked = !!s.ntfy_enabled;
     $("#ntfyTopicInput").value = s.ntfy_topic || "";
-    $("#ntfyServerInput").value = s.ntfy_server || "https://ntfy.sh";
+    $("#ntfyServerInput").value = s.ntfy_server || getDefaultNtfyServer();
     $("#ntfyTokenInput").value = s.ntfy_token || "";
     updateNtfyBadge();
 
@@ -1724,6 +1724,12 @@
     localStorage.setItem("wdc_ntfy_scheduled_keys", JSON.stringify(arr));
   }
 
+  const DEFAULT_STATIC_NTFY_SERVER = "https://water-drop-ntfy-relay.iamlee1021.workers.dev";
+
+  function getDefaultNtfyServer() {
+    return state.backendMode === "static" ? DEFAULT_STATIC_NTFY_SERVER : "https://ntfy.sh";
+  }
+
   function sanitizeNtfyTopicClient(rawTopic) {
     let t = String(rawTopic || "").trim();
     t = t.replace(/^https?:\/\/[^/]+\//i, "").replace(/^\/+|\/+$/g, "");
@@ -1731,17 +1737,19 @@
   }
 
   function normalizeNtfyServerClient(rawUrl) {
-    let u = String(rawUrl || "https://ntfy.sh").trim().replace(/\/+$/, "");
-    if (!u) u = "https://ntfy.sh";
+    const fallback = getDefaultNtfyServer();
+    let u = String(rawUrl || fallback).trim().replace(/\/+$/, "");
+    if (!u) u = fallback;
     if (!/^https?:\/\//i.test(u)) u = `https://${u}`;
     return u;
   }
 
   function getDraftNtfyConfig() {
     const s = state.settings || {};
+    const fallback = getDefaultNtfyServer();
     return {
       enabled: $("#ntfyEnabledToggle") ? $("#ntfyEnabledToggle").checked : !!s.ntfy_enabled,
-      server_url: normalizeNtfyServerClient($("#ntfyServerInput")?.value || s.ntfy_server || "https://ntfy.sh"),
+      server_url: normalizeNtfyServerClient($("#ntfyServerInput")?.value || s.ntfy_server || fallback),
       topic: sanitizeNtfyTopicClient($("#ntfyTopicInput")?.value || s.ntfy_topic || ""),
       token: ($("#ntfyTokenInput")?.value ?? s.ntfy_token ?? "").trim(),
     };

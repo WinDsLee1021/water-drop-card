@@ -11,6 +11,7 @@
   const SESSION_KEY = "wdc_private_session_v2";
   const MILESTONE_STEP = 8;
   const HIDDEN_STREAK_DAYS = 5;
+  const DEFAULT_NTFY_SERVER = "https://water-drop-ntfy-relay.iamlee1021.workers.dev";
 
   const DEFAULT_WEEKLY_MODES = {
     "1": "workday",
@@ -380,7 +381,7 @@
         phase_config: phaseConfig,
         gender: "",
         ntfy_enabled: false,
-        ntfy_server: "https://ntfy.sh",
+        ntfy_server: DEFAULT_NTFY_SERVER,
         ntfy_topic: "",
         ntfy_token: "",
         updated_at: nowIso(),
@@ -417,7 +418,10 @@
               }
             });
           }
-          if (!parsed.settings.ntfy_server) parsed.settings.ntfy_server = "https://ntfy.sh";
+          if (!parsed.settings.ntfy_server || /^https?:\/\/(www\.)?ntfy\.sh\/?$/i.test(String(parsed.settings.ntfy_server).trim())) {
+            parsed.settings.ntfy_server = DEFAULT_NTFY_SERVER;
+            migrated = true;
+          }
           if (parsed.settings.ntfy_topic === undefined) parsed.settings.ntfy_topic = "";
           if (parsed.settings.ntfy_token === undefined) parsed.settings.ntfy_token = "";
           // 自動遷移舊版 v1~v9 殘留的 "off" 模式至 "weekday"（休息日連續不分段）
@@ -917,8 +921,8 @@
   }
 
   function normalizeNtfyServer(rawUrl) {
-    let u = String(rawUrl || "https://ntfy.sh").trim().replace(/\/+$/, "");
-    if (!u) u = "https://ntfy.sh";
+    let u = String(rawUrl || DEFAULT_NTFY_SERVER).trim().replace(/\/+$/, "");
+    if (!u) u = DEFAULT_NTFY_SERVER;
     if (!/^https?:\/\//i.test(u)) u = `https://${u}`;
     return u;
   }
@@ -1425,7 +1429,7 @@
     }
 
     if (method === "POST" && path === "/api/ntfy/send") {
-      const serverUrl = body.server_url || db.settings.ntfy_server || "https://ntfy.sh";
+      const serverUrl = body.server_url || db.settings.ntfy_server || DEFAULT_NTFY_SERVER;
       const topic = body.topic || db.settings.ntfy_topic || "";
       const token = body.token !== undefined ? body.token : db.settings.ntfy_token || "";
       const payload = {

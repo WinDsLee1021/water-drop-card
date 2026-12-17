@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=21" />
+  <link rel="stylesheet" href="./styles.css?v=22" />
 </head>
 <body>
   <!-- 頂部即時喝水提醒橫幅 -->
@@ -580,8 +580,8 @@
 
               <div class="form-grid-2">
                 <div class="form-group">
-                  <label for="ntfyServerInput">ntfy 伺服器網址</label>
-                  <input id="ntfyServerInput" type="text" value="https://ntfy.sh" placeholder="https://ntfy.sh" />
+                  <label for="ntfyServerInput">ntfy 伺服器網址（已預設串接專屬 Cloudflare Worker）</label>
+                  <input id="ntfyServerInput" type="text" value="https://water-drop-ntfy-relay.iamlee1021.workers.dev" placeholder="https://water-drop-ntfy-relay.iamlee1021.workers.dev" />
                 </div>
                 <div class="form-group">
                   <label for="ntfyTokenInput">存取權杖 Token（選填，公用 ntfy.sh 留空即可）</label>
@@ -1018,7 +1018,7 @@
     </div>
   </div>
 
-  <script src="./local-backend.js?v=21"></script>
-  <script src="./app.js?v=21"></script>
+  <script src="./local-backend.js?v=22"></script>
+  <script src="./app.js?v=22"></script>
 </body>
 </html>
