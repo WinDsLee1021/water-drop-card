@@ -746,6 +746,7 @@
     }
 
     updateNextReminderInfo();
+    renderQuickStampDock();
     renderMilestoneBar();
     renderStampGrid();
   }
@@ -866,6 +867,85 @@
     } else if (res.unlocked_reward) {
       setTimeout(() => openEncouragementModal(res.unlocked_reward, true), delayMs);
     }
+  }
+
+  function getNextActionableSlot() {
+    const t = state.today;
+    if (!t || t.active_mode === "off") return null;
+    const slots = t.slots || [];
+    const pending = slots.filter((sl) => !sl.stamped && !sl.is_blocked);
+    if (pending.length === 0) return null;
+    // 優先取「時間已到尚未蓋章」的第一格，否則取接下來最近的一格，讓大拇指依序蓋章最直覺
+    return pending[0];
+  }
+
+  function renderQuickStampDock() {
+    const t = state.today;
+    const dock = $("#quickStampDock");
+    const metaEl = $("#quickStampMeta");
+    const btnWrap = $("#quickStampBtnWrap");
+    const deferBtn = $("#quickDeferBtn");
+    if (!t || !dock || !metaEl || !btnWrap) return;
+
+    const slots = t.slots || [];
+    const nextSlot = getNextActionableSlot();
+
+    if (!nextSlot) {
+      dock.classList.add("is-all-done");
+      if (deferBtn) deferBtn.classList.add("hidden");
+      metaEl.innerHTML = `<div class="quick-done-sub">所有水滴格皆已蓋完！過往紀錄已永久保存於「喝水紀錄」。</div>`;
+      btnWrap.innerHTML = `
+        <div class="quick-done-seal" aria-label="今日全部蓋章完成">
+          <span class="seal-check-icon">💧✓</span>
+          <span class="seal-main-label">全部達標</span>
+        </div>
+      `;
+      return;
+    }
+
+    dock.classList.remove("is-all-done");
+    const idx = slots.findIndex((s) => s.id === nextSlot.id);
+    const stepNo = String(idx + 1).padStart(2, "0");
+    const phase = t.active_mode === "weekday" ? "continuous" : nextSlot.phase || "during_work";
+    const pMeta = PHASE_META[phase] || PHASE_META.during_work;
+    const isArmed = state.armedStampSlotId === nextSlot.id;
+    const hasCarried = (nextSlot.carried_ml || 0) > 0;
+    const bfDeducted = Number(nextSlot.backfill_deducted_ml) || 0;
+
+    const tagBits = [`<span class="cute-phase-pill ${phase}">${pMeta.short}</span>`];
+    if (hasCarried) tagBits.push(`<span class="cute-phase-pill double">💧 均分 +${nextSlot.carried_ml}ml</span>`);
+    if (bfDeducted > 0) tagBits.push(`<span class="cute-phase-pill continuous">已扣補記 -${bfDeducted}ml</span>`);
+
+    metaEl.innerHTML = `
+      <div class="quick-cup-row">
+        <span class="quick-cup-step">第 ${stepNo} 杯</span>
+        <strong class="quick-cup-time">${escapeHtml(nextSlot.time_str)}</strong>
+        <strong class="quick-cup-ml">${nextSlot.effective_ml === 0 && bfDeducted > 0 ? "0ml 達標" : `${formatNumber(nextSlot.effective_ml)} ml`}</strong>
+      </div>
+      <div class="quick-cup-tags">
+        ${tagBits.join("")}
+        <span class="quick-cup-label">${escapeHtml(nextSlot.label || "定時喝水")}</span>
+      </div>
+    `;
+
+    if (deferBtn) {
+      deferBtn.classList.remove("hidden");
+      deferBtn.dataset.slotId = String(nextSlot.id);
+    }
+
+    btnWrap.innerHTML = `
+      <button type="button" class="stamp-circle-btn quick-stamp-circle ${isArmed ? "confirm-armed" : ""}" data-action="stamp" data-slot-id="${nextSlot.id}" aria-label="連按兩次立即蓋章喝水">
+        ${
+          isArmed
+            ? `<span class="stamp-armed-icon">👆</span>
+               <span class="stamp-btn-text">再按一次</span>
+               <span class="stamp-btn-pts">確認蓋章</span>`
+            : `${getKawaiiDropSvg(false)}
+               <span class="stamp-btn-text">立即蓋章</span>
+               <span class="stamp-btn-pts">連按2次 · +1點</span>`
+        }
+      </button>
+    `;
   }
 
   function updateNextReminderInfo() {
@@ -2486,7 +2566,7 @@
       });
     });
 
-    // 集點卡格子操作（連續按兩次防誤觸蓋章 / 順延雙倍 / 恢復）
+    // 集點卡與首屏快速蓋章區共用操作（連續按兩次防誤觸蓋章 / 無法喝均分 / 恢復）
     const clearArmedStamp = () => {
       if (state.armedStampTimer) {
         clearTimeout(state.armedStampTimer);
@@ -2495,11 +2575,12 @@
       state.armedStampSlotId = null;
     };
 
-    $("#stampCardGrid").addEventListener("click", async (e) => {
+    const handleSlotActionClick = async (e) => {
       const btn = e.target.closest("button[data-action]");
       if (!btn) return;
       const action = btn.dataset.action;
       const slotId = parseInt(btn.dataset.slotId, 10);
+      if (!slotId) return;
 
       try {
         if (action === "stamp") {
@@ -2507,11 +2588,13 @@
           if (state.armedStampSlotId !== slotId) {
             clearArmedStamp();
             state.armedStampSlotId = slotId;
+            renderQuickStampDock();
             renderStampGrid();
             state.armedStampTimer = setTimeout(() => {
               if (state.armedStampSlotId === slotId) {
                 state.armedStampSlotId = null;
                 state.armedStampTimer = null;
+                renderQuickStampDock();
                 renderStampGrid();
               }
             }, 2500);
@@ -2571,7 +2654,10 @@
         clearArmedStamp();
         showToast(err.message, "error");
       }
-    });
+    };
+
+    $("#stampCardGrid").addEventListener("click", handleSlotActionClick);
+    $("#quickStampDock")?.addEventListener("click", handleSlotActionClick);
 
     // 頂部提醒列按鈕
     $("#reminderBannerCloseBtn").addEventListener("click", hideReminderBanner);

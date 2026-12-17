@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=23" />
+  <link rel="stylesheet" href="./styles.css?v=24" />
 </head>
 <body>
   <!-- 頂部即時喝水提醒橫幅 -->
@@ -183,99 +183,96 @@
       <main class="main-content">
         <!-- ==================== 分頁 1：今日集點卡 ==================== -->
         <section id="tab-card" class="tab-panel active">
-          <!-- 今日進度儀表主卡 -->
-          <div class="hero-card">
-            <div class="hero-ring-wrap">
-              <svg class="progress-ring" viewBox="0 0 180 180" aria-label="今日喝水進度">
-                <defs>
-                  <linearGradient id="ringGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                    <stop offset="0%" stop-color="#38bdf8"/>
-                    <stop offset="100%" stop-color="#0284c7"/>
-                  </linearGradient>
-                  <clipPath id="innerCircleClip">
-                    <circle cx="90" cy="90" r="64"/>
-                  </clipPath>
-                </defs>
-                <!-- 背景軌道 -->
-                <circle cx="90" cy="90" r="76" fill="none" stroke="#e0f2fe" stroke-width="12"/>
-                <!-- 內部液面水波 -->
-                <g clip-path="url(#innerCircleClip)">
-                  <rect x="20" y="20" width="140" height="140" fill="#f0f9ff"/>
-                  <path id="waterWavePath" class="water-wave" d="M 10 155 Q 50 148 90 155 T 170 155 L 170 180 L 10 180 Z" fill="rgba(56, 189, 248, 0.28)"/>
-                </g>
-                <!-- 進度圓弧 -->
-                <circle id="progressRingArc" cx="90" cy="90" r="76" fill="none" stroke="url(#ringGrad)" stroke-width="12" stroke-linecap="round"
-                  stroke-dasharray="477.52" stroke-dashoffset="477.52" transform="rotate(-90 90 90)"/>
-              </svg>
-              <div class="hero-ring-center">
-                <div class="hero-pct" id="heroPct">0%</div>
-                <div class="hero-ml-main" id="heroConsumedMl">0 ml</div>
-                <div class="hero-ml-sub" id="heroGoalMl">目標 3,000 ml</div>
+          <!-- 今日進度儀表主卡（精簡緊湊版 + 首屏免滑動快速蓋章區） -->
+          <div class="hero-card hero-compact">
+            <div class="hero-top-split">
+              <div class="hero-ring-wrap">
+                <svg class="progress-ring" viewBox="0 0 180 180" aria-label="今日喝水進度">
+                  <defs>
+                    <linearGradient id="ringGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                      <stop offset="0%" stop-color="#38bdf8"/>
+                      <stop offset="100%" stop-color="#0284c7"/>
+                    </linearGradient>
+                    <clipPath id="innerCircleClip">
+                      <circle cx="90" cy="90" r="64"/>
+                    </clipPath>
+                  </defs>
+                  <!-- 背景軌道 -->
+                  <circle cx="90" cy="90" r="76" fill="none" stroke="#e0f2fe" stroke-width="12"/>
+                  <!-- 內部液面水波 -->
+                  <g clip-path="url(#innerCircleClip)">
+                    <rect x="20" y="20" width="140" height="140" fill="#f0f9ff"/>
+                    <path id="waterWavePath" class="water-wave" d="M 10 155 Q 50 148 90 155 T 170 155 L 170 180 L 10 180 Z" fill="rgba(56, 189, 248, 0.28)"/>
+                  </g>
+                  <!-- 進度圓弧 -->
+                  <circle id="progressRingArc" cx="90" cy="90" r="76" fill="none" stroke="url(#ringGrad)" stroke-width="12" stroke-linecap="round"
+                    stroke-dasharray="477.52" stroke-dashoffset="477.52" transform="rotate(-90 90 90)"/>
+                </svg>
+                <div class="hero-ring-center">
+                  <div class="hero-pct" id="heroPct">0%</div>
+                  <div class="hero-ml-main" id="heroConsumedMl">0 ml</div>
+                  <div class="hero-ml-sub" id="heroGoalMl">目標 3,000 ml</div>
+                </div>
+              </div>
+
+              <div class="hero-info">
+                <div class="hero-header-row">
+                  <div class="hero-title-wrap">
+                    <h2 class="hero-title">今日喝水進度</h2>
+                    <p class="hero-sub" id="heroFormulaHint">依體重 60 kg × 50 ml 自動計算</p>
+                  </div>
+                  <div class="mode-switcher" aria-label="切換今日模式">
+                    <button class="mode-chip" data-day-mode="workday">上班日</button>
+                    <button class="mode-chip" data-day-mode="weekday">休息日</button>
+                  </div>
+                </div>
+
+                <div class="hero-stats-grid">
+                  <div class="stat-mini">
+                    <span class="stat-mini-label">剩餘應喝</span>
+                    <strong class="stat-mini-val" id="statRemainingMl">3,000 ml</strong>
+                  </div>
+                  <div class="stat-mini">
+                    <span class="stat-mini-label">今日集點</span>
+                    <strong class="stat-mini-val accent-sky" id="statTodayPoints">0 / 0 點</strong>
+                  </div>
+                  <div class="stat-mini">
+                    <span class="stat-mini-label">累計總點數</span>
+                    <strong class="stat-mini-val accent-emerald" id="statLifetimePoints">0 點</strong>
+                  </div>
+                  <div class="stat-mini">
+                    <span class="stat-mini-label">連續達標</span>
+                    <strong class="stat-mini-val accent-amber" id="statStreakDays">0 天</strong>
+                  </div>
+                </div>
               </div>
             </div>
 
-            <div class="hero-info">
-              <div class="hero-header-row">
-                <div>
-                  <h2 class="hero-title">今日水滴集點卡</h2>
-                  <p class="hero-sub" id="heroFormulaHint">依體重 60 kg × 50 ml 自動計算</p>
+            <!-- 首屏免滑動「下一杯立即蓋章」快速互動區 -->
+            <div class="quick-stamp-dock" id="quickStampDock">
+              <div class="quick-stamp-left">
+                <div class="next-reminder-bar" id="nextReminderBar">
+                  <span class="next-dot"></span>
+                  <span id="nextReminderText">正在計算下一次提醒時間...</span>
                 </div>
-                <div class="mode-switcher" aria-label="切換今日模式">
-                  <button class="mode-chip" data-day-mode="workday">上班日</button>
-                  <button class="mode-chip" data-day-mode="weekday">休息日</button>
-                </div>
-              </div>
-
-              <div class="hero-stats-grid">
-                <div class="stat-mini">
-                  <span class="stat-mini-label">剩餘應喝</span>
-                  <strong class="stat-mini-val" id="statRemainingMl">3,000 ml</strong>
-                </div>
-                <div class="stat-mini">
-                  <span class="stat-mini-label">今日集點（每日重置）</span>
-                  <strong class="stat-mini-val accent-sky" id="statTodayPoints">0 / 0 點</strong>
-                </div>
-                <div class="stat-mini">
-                  <span class="stat-mini-label">累計總點數</span>
-                  <strong class="stat-mini-val accent-emerald" id="statLifetimePoints">0 點</strong>
-                </div>
-                <div class="stat-mini">
-                  <span class="stat-mini-label">連續達標</span>
-                  <strong class="stat-mini-val accent-amber" id="statStreakDays">0 天</strong>
-                </div>
-              </div>
-
-              <!-- 下一次提醒倒數列 -->
-              <div class="next-reminder-bar" id="nextReminderBar">
-                <span class="next-dot"></span>
-                <span id="nextReminderText">正在計算下一次提醒時間...</span>
-              </div>
-
-              <!-- 每天集滿點數領鼓勵進度條（每日重置） -->
-              <div class="milestone-bar" id="milestoneBar">
-                <div class="milestone-bar-top">
-                  <div class="milestone-dots-wrap">
-                    <span class="milestone-label">🎁 每天集滿點數領鼓勵：</span>
-                    <div class="milestone-dots" id="milestoneDots" aria-label="今日集點進度"></div>
-                    <span class="milestone-progress-text" id="milestoneProgressText">0 / 0 點</span>
-                  </div>
-                  <button type="button" id="openEncouragementWallBtn" class="milestone-view-btn hidden">
-                    💌 查看鼓勵小語
+                <div class="quick-stamp-meta" id="quickStampMeta"></div>
+                <div class="quick-stamp-sub-actions">
+                  <button type="button" id="quickDeferBtn" class="btn btn-outline btn-xs hidden" data-action="defer" data-slot-id="">
+                    ⏸ 無法喝（均分剩餘）
+                  </button>
+                  <button type="button" id="openBackfillFromCardBtn" class="btn btn-soft-primary btn-xs">
+                    ＋ 補記喝水
                   </button>
                 </div>
-                <div class="milestone-latest-quote hidden" id="milestoneLatestQuote"></div>
               </div>
+              <div class="quick-stamp-right" id="quickStampBtnWrap"></div>
             </div>
           </div>
 
-          <!-- 可愛傳統紙本集點卡（米黃厚磅紙卡 × 復古印刷虛線格 × 朱紅橡皮圓章） -->
+          <!-- 水滴集點卡（無四角小花 × 整合每天集滿點數獎勵） -->
           <div class="cute-stamp-booklet">
             <div class="booklet-notch booklet-notch-left" aria-hidden="true"></div>
             <div class="booklet-notch booklet-notch-right" aria-hidden="true"></div>
-            <span class="paper-corner pc-tl" aria-hidden="true">✿</span>
-            <span class="paper-corner pc-tr" aria-hidden="true">✿</span>
-            <span class="paper-corner pc-bl" aria-hidden="true">✿</span>
-            <span class="paper-corner pc-br" aria-hidden="true">✿</span>
 
             <div class="booklet-header">
               <div class="booklet-title-row">
@@ -288,6 +285,22 @@
                   <span class="booklet-count-pill" id="bookletStampCount">已蓋 0 / 0 格</span>
                 </div>
               </div>
+
+              <!-- 整合進集點卡的「每天集滿點數領鼓勵」進度條 -->
+              <div class="milestone-bar booklet-reward-strip" id="milestoneBar">
+                <div class="milestone-bar-top">
+                  <div class="milestone-dots-wrap">
+                    <span class="milestone-label">🎁 每天集滿點數領鼓勵：</span>
+                    <div class="milestone-dots" id="milestoneDots" aria-label="今日集點進度"></div>
+                    <span class="milestone-progress-text" id="milestoneProgressText">0 / 0 點</span>
+                  </div>
+                  <button type="button" id="openEncouragementWallBtn" class="milestone-view-btn hidden">
+                    💌 查看鼓勵小語
+                  </button>
+                </div>
+                <div class="milestone-latest-quote hidden" id="milestoneLatestQuote"></div>
+              </div>
+
               <div class="booklet-legend" id="bookletLegend">
                 <span class="phase-dot before_work">🌅 上班前</span>
                 <span class="phase-dot during_work">💼 上班中（少喝防頻尿）</span>
@@ -298,15 +311,8 @@
             <div id="stampCardGrid" class="cute-trail-grid"></div>
 
             <div class="booklet-footer-note">
-              ♥ 連按兩次圓形蓋章處即可蓋章（防誤觸）· 每日 00:00 自動換新卡 · 集滿今日全部格數送暖心鼓勵 ♥
+              連按兩次圓形蓋章處即可蓋章（防誤觸）· 每日 00:00 自動換新卡 · 集滿今日全部格數領取暖心鼓勵
             </div>
-          </div>
-
-          <!-- 補登先前喝水入口（已取消額外補水快捷鈕） -->
-          <div class="quick-bar quick-bar-center">
-            <button id="openBackfillFromCardBtn" class="btn btn-soft-primary btn-sm">
-              ＋ 補記先前喝水資訊
-            </button>
           </div>
         </section>
 
@@ -1018,7 +1024,7 @@
     </div>
   </div>
 
-  <script src="./local-backend.js?v=23"></script>
-  <script src="./app.js?v=23"></script>
+  <script src="./local-backend.js?v=24"></script>
+  <script src="./app.js?v=24"></script>
 </body>
 </html>

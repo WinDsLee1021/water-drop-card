@@ -3113,19 +3113,6 @@ input:focus, select:focus {
   overflow: hidden;
 }
 
-.paper-corner {
-  position: absolute;
-  font-size: 13px;
-  color: #7dd3fc;
-  opacity: 0.85;
-  pointer-events: none;
-  z-index: 2;
-}
-.pc-tl { top: 10px; left: 12px; }
-.pc-tr { top: 10px; right: 12px; }
-.pc-bl { bottom: 9px; left: 12px; }
-.pc-br { bottom: 9px; right: 12px; }
-
 /* 集點卡左右半圓撕口 */
 .booklet-notch {
   position: absolute;
@@ -4333,4 +4320,277 @@ input:focus, select:focus {
   background: linear-gradient(135deg, #e0f2fe 0%, #bae6fd 100%);
   color: #0369a1;
   box-shadow: 0 4px 12px rgba(2, 132, 199, 0.18);
+}
+
+/* ==================== v24 首屏免滑動快速蓋章 & 整合集點獎勵 ==================== */
+.hero-card.hero-compact {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px 20px;
+  margin-bottom: 16px;
+}
+
+.hero-top-split {
+  display: grid;
+  grid-template-columns: 144px minmax(0, 1fr);
+  gap: 18px;
+  align-items: center;
+}
+
+.hero-card.hero-compact .hero-ring-wrap {
+  width: 140px;
+  height: 140px;
+}
+
+.hero-card.hero-compact .progress-ring {
+  width: 140px;
+  height: 140px;
+}
+
+.hero-card.hero-compact .hero-pct {
+  font-size: 24px;
+}
+
+.hero-card.hero-compact .hero-ml-main {
+  font-size: 13px;
+}
+
+.hero-card.hero-compact .hero-ml-sub {
+  font-size: 10.5px;
+}
+
+.hero-card.hero-compact .hero-stats-grid {
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.hero-card.hero-compact .stat-mini {
+  padding: 8px 10px;
+}
+
+.hero-card.hero-compact .stat-mini-label {
+  font-size: 11px;
+}
+
+.hero-card.hero-compact .stat-mini-val {
+  font-size: 15px;
+}
+
+/* 首屏快速蓋章區（免往下滑直接蓋章） */
+.quick-stamp-dock {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 13px 16px;
+  border-radius: 18px;
+  background: linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%);
+  border: 1.5px solid #93c5fd;
+  box-shadow: 0 6px 18px rgba(2, 132, 199, 0.08);
+}
+
+.quick-stamp-dock.is-all-done {
+  background: linear-gradient(135deg, #ecfdf5 0%, #d1fae5 100%);
+  border-color: #6ee7b7;
+}
+
+.quick-stamp-left {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+  flex: 1;
+}
+
+.quick-stamp-dock .next-reminder-bar {
+  margin: 0;
+  padding: 4px 10px;
+  font-size: 12px;
+  background: rgba(255, 255, 255, 0.85);
+}
+
+.quick-cup-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.quick-cup-step {
+  font-size: 11.5px;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #0284c7;
+  color: #ffffff;
+}
+
+.quick-cup-time {
+  font-family: "Plus Jakarta Sans", sans-serif;
+  font-size: 20px;
+  font-weight: 800;
+  color: var(--ink-primary);
+}
+
+.quick-cup-ml {
+  font-family: "Plus Jakarta Sans", sans-serif;
+  font-size: 17px;
+  font-weight: 800;
+  color: var(--sky-700);
+}
+
+.quick-cup-tags {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.quick-cup-label {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink-secondary);
+}
+
+.quick-done-sub {
+  font-size: 13px;
+  font-weight: 700;
+  color: #065f46;
+  line-height: 1.4;
+}
+
+.quick-stamp-sub-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 2px;
+}
+
+.btn-xs {
+  padding: 6px 10px;
+  font-size: 12px;
+  border-radius: 10px;
+  min-height: 32px;
+}
+
+.quick-stamp-right {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.quick-stamp-circle {
+  width: 92px;
+  height: 92px;
+}
+
+.quick-done-seal {
+  width: 82px;
+  height: 82px;
+  border-radius: 50%;
+  border: 3px solid #10b981;
+  background: #ffffff;
+  color: #059669;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  font-weight: 900;
+  box-shadow: 0 4px 12px rgba(16, 185, 129, 0.18);
+}
+
+/* 整合進水滴集點卡的每日獎勵區 */
+.booklet-reward-strip {
+  margin: 2px 0 0;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #f0f9ff 0%, #ffffff 100%);
+  border: 1.5px solid #bae6fd;
+}
+
+@media (max-width: 720px) {
+  .hero-card.hero-compact {
+    padding: 14px 13px;
+    gap: 11px;
+    margin-bottom: 12px;
+  }
+  .hero-top-split {
+    grid-template-columns: 102px minmax(0, 1fr);
+    gap: 12px;
+  }
+  .hero-card.hero-compact .hero-ring-wrap,
+  .hero-card.hero-compact .progress-ring {
+    width: 102px;
+    height: 102px;
+  }
+  .hero-card.hero-compact .hero-pct {
+    font-size: 20px;
+  }
+  .hero-card.hero-compact .hero-ml-main {
+    font-size: 11.5px;
+  }
+  .hero-card.hero-compact .hero-ml-sub {
+    font-size: 9.5px;
+  }
+  .hero-card.hero-compact .hero-title {
+    font-size: 16px;
+  }
+  .hero-card.hero-compact .hero-sub {
+    font-size: 11px;
+  }
+  .hero-card.hero-compact .hero-header-row {
+    gap: 6px;
+  }
+  .hero-card.hero-compact .mode-chip {
+    padding: 4px 9px;
+    font-size: 11.5px;
+  }
+  .hero-card.hero-compact .hero-stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+    margin-top: 6px;
+  }
+  .hero-card.hero-compact .stat-mini {
+    padding: 6px 8px;
+    border-radius: 10px;
+  }
+  .hero-card.hero-compact .stat-mini-label {
+    font-size: 10px;
+  }
+  .hero-card.hero-compact .stat-mini-val {
+    font-size: 13.5px;
+  }
+  .quick-stamp-dock {
+    padding: 11px 11px;
+    gap: 10px;
+    border-radius: 16px;
+  }
+  .quick-cup-time {
+    font-size: 17px;
+  }
+  .quick-cup-ml {
+    font-size: 15px;
+  }
+  .quick-stamp-circle {
+    width: 82px;
+    height: 82px;
+  }
+  /* 精簡手機端 2×4 集點格高度，讓整張集點卡更俐落 */
+  .cute-stamp-node {
+    padding: 8px 7px 8px;
+    gap: 5px;
+  }
+  .stamp-circle-btn:not(.quick-stamp-circle) {
+    width: 68px;
+    height: 68px;
+  }
+  .stamped-ink-seal,
+  .stamp-fx-ring {
+    width: 68px;
+    height: 68px;
+  }
 }
