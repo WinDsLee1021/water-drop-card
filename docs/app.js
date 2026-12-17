@@ -932,7 +932,7 @@
     }
 
     if (t.active_mode === "off") {
-      grid.innerHTML = `<div class="empty-state" style="grid-column: 1 / -1;">今日設定為「休息日（不提醒）」。若今日需要開啟集點提醒，可在上方切換為「上班日」或「平日」。</div>`;
+      grid.innerHTML = `<div class="empty-state" style="grid-column: 1 / -1;">今日尚未開啟提醒，可在上方切換為「上班日」或「休息日」。</div>`;
       return;
     }
 
@@ -1708,26 +1708,112 @@
     localStorage.setItem("wdc_ntfy_scheduled_keys", JSON.stringify(arr));
   }
 
+  function sanitizeNtfyTopicClient(rawTopic) {
+    let t = String(rawTopic || "").trim();
+    t = t.replace(/^https?:\/\/[^/]+\//i, "").replace(/^\/+|\/+$/g, "");
+    return t.replace(/\s+/g, "-");
+  }
+
+  function normalizeNtfyServerClient(rawUrl) {
+    let u = String(rawUrl || "https://ntfy.sh").trim().replace(/\/+$/, "");
+    if (!u) u = "https://ntfy.sh";
+    if (!/^https?:\/\//i.test(u)) u = `https://${u}`;
+    return u;
+  }
+
   function getDraftNtfyConfig() {
     const s = state.settings || {};
     return {
       enabled: $("#ntfyEnabledToggle") ? $("#ntfyEnabledToggle").checked : !!s.ntfy_enabled,
-      server_url: ($("#ntfyServerInput")?.value || s.ntfy_server || "https://ntfy.sh").trim().replace(/\/+$/, ""),
-      topic: ($("#ntfyTopicInput")?.value || s.ntfy_topic || "").trim(),
+      server_url: normalizeNtfyServerClient($("#ntfyServerInput")?.value || s.ntfy_server || "https://ntfy.sh"),
+      topic: sanitizeNtfyTopicClient($("#ntfyTopicInput")?.value || s.ntfy_topic || ""),
       token: ($("#ntfyTokenInput")?.value ?? s.ntfy_token ?? "").trim(),
     };
   }
 
+  function isPublicNtfyStaticMode(serverUrl) {
+    const u = normalizeNtfyServerClient(serverUrl);
+    return state.backendMode === "static" && /^https?:\/\/(www\.)?ntfy\.sh$/i.test(u);
+  }
+
+  function buildNtfyOfficialGetUrl({ server_url, topic, title, message, priority = 3, tags = ["droplet"], delay = null, click_url = null }) {
+    const base = normalizeNtfyServerClient(server_url);
+    const cleanTopic = sanitizeNtfyTopicClient(topic);
+    const params = new URLSearchParams();
+    params.set("message", String(message || "該喝水囉！記得打開水滴集點卡蓋章集點。"));
+    if (title) params.set("title", String(title));
+    if (priority) params.set("priority", String(priority));
+    if (Array.isArray(tags) && tags.length) params.set("tags", tags.join(","));
+    if (delay) params.set("delay", String(delay));
+    if (click_url) params.set("click", String(click_url));
+    return `${base}/${encodeURIComponent(cleanTopic)}/publish?${params.toString()}`;
+  }
+
+  const CLOUDFLARE_WORKER_SNIPPET = `export default {
+  async fetch(request) {
+    const cors = {
+      "Access-Control-Allow-Origin": "*",
+      "Access-Control-Allow-Methods": "POST, OPTIONS",
+      "Access-Control-Allow-Headers": "Content-Type, Authorization",
+    };
+    if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
+    const body = await request.text();
+    const res = await fetch("https://ntfy.sh", {
+      method: "POST",
+      headers: { "Content-Type": "application/json; charset=utf-8" },
+      body,
+    });
+    return new Response(await res.text(), { status: res.status, headers: { ...cors, "Content-Type": "application/json" } });
+  },
+};`;
+
+  function triggerNtfyViaOfficialGet({ title, message, priority = 3, tags = ["droplet"], delay = null, successToast }) {
+    const cfg = getDraftNtfyConfig();
+    if (!cfg.topic) {
+      showToast("請先填入或點擊「🎲 隨機產生」建立 ntfy 專屬頻道名稱！", "warn");
+      return;
+    }
+    if ($("#ntfyTopicInput") && $("#ntfyTopicInput").value.trim() !== cfg.topic) {
+      $("#ntfyTopicInput").value = cfg.topic;
+    }
+    const publishUrl = buildNtfyOfficialGetUrl({
+      server_url: cfg.server_url,
+      topic: cfg.topic,
+      title,
+      message,
+      priority,
+      tags,
+      delay,
+      click_url: window.location.href.split("?")[0],
+    });
+    // 於點擊手勢當下同步開啟 ntfy 官方 GET 發布連結，避開 GitHub Pages 跨網域 CORS 封鎖（Load failed）
+    const win = window.open(publishUrl, "_blank", "noopener,noreferrer");
+    const statusBox = $("#ntfySyncStatus");
+    if (statusBox) {
+      statusBox.classList.remove("hidden");
+      statusBox.innerHTML = `
+        <div class="ntfy-guide-result">
+          <strong>${win ? "✅ 已開啟 ntfy 官方發布通道送出推播！" : "📲 請點下方官方連結送出推播（瀏覽器阻擋自動彈窗）："}</strong>
+          <p>頻道 <code>${escapeHtml(cfg.topic)}</code> — 新分頁顯示 JSON 即代表 ntfy 伺服器已收到並推播至您的 iPhone！</p>
+          <a class="btn btn-soft-primary btn-sm" href="${escapeHtml(publishUrl)}" target="_blank" rel="noopener noreferrer">🌐 直接點此送出 ntfy 推播</a>
+        </div>
+      `;
+    }
+    playWaterDropSound(priority >= 4);
+    showToast(successToast || "📲 已透過 ntfy 官方通道送出測試推播！請查看 iPhone 通知", "success");
+  }
+
   async function sendNtfyPush({ title, message, priority = 3, tags = ["droplet"], delay = null, cfgOverride = null }) {
     const cfg = cfgOverride || getDraftNtfyConfig();
-    if (!cfg.topic) {
+    const cleanTopic = sanitizeNtfyTopicClient(cfg.topic);
+    if (!cleanTopic) {
       throw new Error("請先填入或點擊「🎲 隨機產生」建立 ntfy 專屬頻道名稱！");
     }
     return api("/api/ntfy/send", {
       method: "POST",
       body: {
-        server_url: cfg.server_url || "https://ntfy.sh",
-        topic: cfg.topic,
+        server_url: normalizeNtfyServerClient(cfg.server_url || "https://ntfy.sh"),
+        topic: cleanTopic,
         token: cfg.token || "",
         title,
         message,
@@ -1760,8 +1846,57 @@
     $("#ntfyEnabledToggle").checked = true;
     updateNtfyBadge();
 
-    const btn = $("#ntfySyncScheduleBtn");
     const statusBox = $("#ntfySyncStatus");
+    // 若在純靜態 GitHub Pages 且使用公開 ntfy.sh，ntfy.sh 禁止瀏覽器跨網域批次 POST（會出現 Load failed）
+    if (isPublicNtfyStaticMode(cfg.server_url)) {
+      const nextSlot = (state.today?.slots || []).find((sl) => !sl.stamped && !sl.is_blocked);
+      let nextSlotBtnHtml = "";
+      if (nextSlot) {
+        const now = new Date();
+        const [hh, mm] = String(nextSlot.time_str).split(":").map(Number);
+        const tDt = new Date(now.getFullYear(), now.getMonth(), now.getDate(), hh, mm, 0);
+        const tSec = Math.floor(tDt.getTime() / 1000);
+        const delayArg = tSec > Math.floor(Date.now() / 1000) + 20 ? String(tSec) : null;
+        const nextUrl = buildNtfyOfficialGetUrl({
+          server_url: cfg.server_url,
+          topic: cfg.topic,
+          title: `💧 水滴提醒：喝水 ${nextSlot.effective_ml} ml`,
+          message: `${nextSlot.time_str} · ${nextSlot.label || "定時喝水"} — 目標 ${nextSlot.effective_ml} ml，喝完記得蓋章集點！`,
+          priority: 3,
+          tags: ["droplet"],
+          delay: delayArg,
+          click_url: window.location.href.split("?")[0],
+        });
+        nextSlotBtnHtml = `<a class="btn btn-primary btn-sm" href="${escapeHtml(nextUrl)}" target="_blank" rel="noopener noreferrer">⏰ 立即預約下一杯（${escapeHtml(nextSlot.time_str)} · ${nextSlot.effective_ml}ml）</a>`;
+      }
+      statusBox.classList.remove("hidden");
+      statusBox.innerHTML = `
+        <div class="ntfy-guide-result">
+          <strong>⚠️ ntfy.sh 公開主機限制說明（已為您避開 Load failed）</strong>
+          <p><code>ntfy.sh</code> 公開伺服器禁止純靜態網頁（如 GitHub Pages）在背景批次跨網域推播。您可以選擇以下任一官方支援方式：</p>
+          <div class="ntfy-guide-actions">
+            ${nextSlotBtnHtml}
+            <button type="button" id="copyCfWorkerBtn" class="btn btn-outline btn-sm">📋 複製免費 Cloudflare Worker 轉發碼</button>
+          </div>
+          <p class="ntfy-guide-sub">💡 若想直接在線上版一鍵自動同步未來 3 天，只需把複製的 15 行程式部署到免費 Cloudflare Worker，再將 Worker 網址貼入上方「ntfy 伺服器網址」即可；或於電腦開啟本機版（<code>start.bat</code>）執行一鍵同步。</p>
+        </div>
+      `;
+      const copyBtn = $("#copyCfWorkerBtn");
+      if (copyBtn) {
+        copyBtn.addEventListener("click", async () => {
+          try {
+            await navigator.clipboard.writeText(CLOUDFLARE_WORKER_SNIPPET);
+            showToast("已複製 Cloudflare Worker 轉發程式碼！部署後貼上網址即可免限制同步", "success");
+          } catch {
+            showToast("複製失敗，請改用桌面瀏覽器或手動複製", "warn");
+          }
+        });
+      }
+      showToast("公開 ntfy.sh 禁止網頁背景批次推播，已顯示可用解決方案！", "info");
+      return;
+    }
+
+    const btn = $("#ntfySyncScheduleBtn");
     const origText = btn.textContent;
     btn.disabled = true;
     btn.textContent = "⏳ 正在預約未來 3 天推播...";
@@ -2811,8 +2946,14 @@
         renderIosDiagnostics();
         return;
       }
+      // iOS 16.4+ PWA 規定：必須於點擊手勢當下同步呼叫 Notification.requestPermission()（不可先 await）
+      let perm;
+      try {
+        perm = await Notification.requestPermission();
+      } catch {
+        perm = Notification.permission;
+      }
       await registerServiceWorker();
-      const perm = await Notification.requestPermission();
       updateNotifBadge();
       if (perm === "granted") {
         showToast("系統通知已開啟！正在發送測試通知...", "success");
@@ -2824,8 +2965,12 @@
 
     $("#testDelayedNotifBtn").addEventListener("click", async () => {
       if ("Notification" in window && Notification.permission === "default") {
+        try {
+          await Notification.requestPermission();
+        } catch {
+          // ignore
+        }
         await registerServiceWorker();
-        await Notification.requestPermission();
         updateNotifBadge();
       }
       showToast("⏱ 已啟動 5 秒倒數！現在可試著切換視窗或鎖屏觀察通知跳出...", "info");
@@ -2912,6 +3057,17 @@
     });
 
     $("#ntfyTestNormalBtn").addEventListener("click", async () => {
+      const cfg = getDraftNtfyConfig();
+      if (isPublicNtfyStaticMode(cfg.server_url)) {
+        triggerNtfyViaOfficialGet({
+          title: "💧 水滴集點卡｜ntfy 推播測試成功！",
+          message: "太棒了！您的 iPhone 已成功串接水滴集點卡 ntfy 推播，時間到將準時提醒您喝水蓋章！",
+          priority: 3,
+          tags: ["droplet", "tada"],
+          successToast: "📲 已透過 ntfy 官方通道送出測試推播！請查看您的 iPhone 通知",
+        });
+        return;
+      }
       try {
         await sendNtfyPush({
           title: "💧 水滴集點卡｜ntfy 推播測試成功！",
@@ -2927,6 +3083,17 @@
     });
 
     $("#ntfyTestDoubleBtn").addEventListener("click", async () => {
+      const cfg = getDraftNtfyConfig();
+      if (isPublicNtfyStaticMode(cfg.server_url)) {
+        triggerNtfyViaOfficialGet({
+          title: "💧 均分補水 ntfy 測試！（420 ml，含均分 +70 ml）",
+          message: "因為先前時段無法喝水，該次水量已平均分配至今日剩餘喝水次數，喝完記得蓋章！",
+          priority: 4,
+          tags: ["droplet"],
+          successToast: "💧 已透過 ntfy 官方通道送出均分補水推播！請查看您的手機",
+        });
+        return;
+      }
       try {
         await sendNtfyPush({
           title: "💧 均分補水 ntfy 測試！（420 ml，含均分 +70 ml）",
@@ -2942,8 +3109,20 @@
     });
 
     $("#ntfyTestDelayedBtn").addEventListener("click", async () => {
+      const targetSec = Math.floor(Date.now() / 1000) + 15;
+      const cfg = getDraftNtfyConfig();
+      if (isPublicNtfyStaticMode(cfg.server_url)) {
+        triggerNtfyViaOfficialGet({
+          title: "🔒 15 秒鎖屏 ntfy 實測成功！",
+          message: "即使手機鎖屏或關掉網頁，ntfy 雲端依然準時送達喝水提醒！💧",
+          priority: 4,
+          tags: ["bell", "droplet"],
+          delay: String(targetSec),
+          successToast: "⏱ 已透過 ntfy 官方通道預約 15 秒後推播！現在可鎖上 iPhone 螢幕實測",
+        });
+        return;
+      }
       try {
-        const targetSec = Math.floor(Date.now() / 1000) + 15;
         await sendNtfyPush({
           title: "🔒 15 秒鎖屏 ntfy 實測成功！",
           message: "即使手機鎖屏或關掉網頁，ntfy 雲端依然準時送達喝水提醒！💧",

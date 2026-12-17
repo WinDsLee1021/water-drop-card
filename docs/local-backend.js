@@ -398,10 +398,28 @@
       if (raw) {
         const parsed = JSON.parse(raw);
         if (parsed && parsed.settings && parsed.slots) {
+          let migrated = false;
           if (parsed.settings.ntfy_enabled === undefined) parsed.settings.ntfy_enabled = false;
           if (!parsed.settings.ntfy_server) parsed.settings.ntfy_server = "https://ntfy.sh";
           if (parsed.settings.ntfy_topic === undefined) parsed.settings.ntfy_topic = "";
           if (parsed.settings.ntfy_token === undefined) parsed.settings.ntfy_token = "";
+          // 自動遷移舊版 v1~v9 殘留的 "off" 模式至 "weekday"（休息日連續不分段）
+          if (parsed.settings.weekly_modes && typeof parsed.settings.weekly_modes === "object") {
+            Object.keys(parsed.settings.weekly_modes).forEach((k) => {
+              if (parsed.settings.weekly_modes[k] === "off") {
+                parsed.settings.weekly_modes[k] = "weekday";
+                migrated = true;
+              }
+            });
+          }
+          if (parsed.daily_overrides && typeof parsed.daily_overrides === "object") {
+            Object.keys(parsed.daily_overrides).forEach((ds) => {
+              if (parsed.daily_overrides[ds]?.mode_override === "off") {
+                parsed.daily_overrides[ds].mode_override = "weekday";
+                migrated = true;
+              }
+            });
+          }
           if (!parsed.settings.phase_config || !parsed.settings.phase_config.weekday?.continuous) {
             if (!parsed.settings.phase_config) {
               parsed.settings.phase_config = cloneDefaultPhaseConfig();
@@ -420,8 +438,9 @@
               parsed.settings.phase_config.weekday,
               nextId2
             );
-            saveDb(parsed);
+            migrated = true;
           }
+          if (migrated) saveDb(parsed);
           return parsed;
         }
       }
@@ -874,19 +893,43 @@
     };
   }
 
+  function sanitizeNtfyTopic(rawTopic) {
+    let t = String(rawTopic || "").trim();
+    t = t.replace(/^https?:\/\/[^/]+\//i, "").replace(/^\/+|\/+$/g, "");
+    return t.replace(/\s+/g, "-");
+  }
+
+  function normalizeNtfyServer(rawUrl) {
+    let u = String(rawUrl || "https://ntfy.sh").trim().replace(/\/+$/, "");
+    if (!u) u = "https://ntfy.sh";
+    if (!/^https?:\/\//i.test(u)) u = `https://${u}`;
+    return u;
+  }
+
   async function sendNtfyDirect(serverUrl, topic, payloadObj, token = "") {
-    const cleanTopic = String(topic || "").trim();
+    const cleanTopic = sanitizeNtfyTopic(topic);
     if (!cleanTopic) throw new Error("請先設定 ntfy 專屬頻道名稱（Topic）");
-    const url = String(serverUrl || "https://ntfy.sh").trim().replace(/\/+$/, "");
+    const url = normalizeNtfyServer(serverUrl);
     const headers = { "Content-Type": "application/json; charset=utf-8" };
     if (String(token || "").trim()) {
       headers.Authorization = `Bearer ${String(token).trim()}`;
     }
-    const res = await fetch(url, {
-      method: "POST",
-      headers,
-      body: JSON.stringify({ ...payloadObj, topic: cleanTopic }),
-    });
+    let res;
+    try {
+      res = await fetch(url, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ ...payloadObj, topic: cleanTopic }),
+      });
+    } catch (err) {
+      const isPublicNtfy = /^https?:\/\/(www\.)?ntfy\.sh$/i.test(url);
+      if (isPublicNtfy) {
+        throw new Error(
+          "ntfy.sh 公開主機已阻擋瀏覽器跨網域背景推播（Safari 顯示 Load failed）。請改用官方連結發送測試，或在「ntfy 伺服器網址」填入您的自訂轉發網址／使用本機伺服器。"
+        );
+      }
+      throw new Error(`無法連線至 ntfy 伺服器（${url}），請確認網址是否支援 HTTPS 與 CORS（${err?.message || "網路錯誤"}）`);
+    }
     if (!res.ok) {
       throw new Error(`ntfy 推播失敗（HTTP ${res.status}）`);
     }
@@ -1396,18 +1439,13 @@
     throw new Error(`未支援的離線端點：${path}`);
   }
 
-  function exportIcs() {
-    const db = loadDb();
-    triggerBrowserDownload(generateIcsText(db), "water-drop-reminders.ics", "text/calendar;charset=utf-8");
-  }
-
   function exportCsv() {
     const db = loadDb();
     const sorted = [...db.logs].sort(
       (a, b) => String(b.date_str).localeCompare(String(a.date_str)) || String(b.time_str).localeCompare(String(a.time_str))
     );
     const esc = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-    const rows = [["日期", "時間", "喝水量(ml)", "集點數", "雙倍補水", "倍率", "模式", "來源", "備註", "建立時間"]];
+    const rows = [["日期", "時間", "喝水量(ml)", "集點數", "均分補水", "倍率", "模式", "來源", "備註", "建立時間"]];
     sorted.forEach((r) =>
       rows.push([
         r.date_str,

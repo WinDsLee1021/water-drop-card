@@ -4262,3 +4262,37 @@ input:focus, select:focus {
     padding: 9px 10px 10px;
   }
 }
+
+/* ntfy 狀態與官方發布結果卡片（v18） */
+.ntfy-guide-result {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  line-height: 1.5;
+}
+
+.ntfy-guide-result p {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--ink-secondary);
+}
+
+.ntfy-guide-result code {
+  background: rgba(2, 132, 199, 0.1);
+  color: var(--sky-700);
+  padding: 1px 6px;
+  border-radius: 6px;
+  font-size: 12px;
+}
+
+.ntfy-guide-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.ntfy-guide-sub {
+  font-size: 12px !important;
+  color: var(--ink-muted) !important;
+}

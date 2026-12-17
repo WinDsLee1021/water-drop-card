@@ -791,6 +791,10 @@ def get_day_mode(conn: sqlite3.Connection, date_str: str, settings: dict[str, An
         (date_str,),
     ).fetchone()
     mode_override = ov["mode_override"] if ov and ov["mode_override"] else None
+    if mode_override == "off":
+        mode_override = "weekday"
+    if default_mode == "off":
+        default_mode = "weekday"
     deferred_ids = set(json.loads(ov["deferred_slot_ids_json"])) if ov else set()
     active_mode = mode_override or default_mode
     return active_mode, mode_override, deferred_ids
@@ -1438,7 +1442,7 @@ class WaterDropHandler(BaseHTTPRequestHandler):
                 buf = io.StringIO()
                 buf.write("\ufeff")  # UTF-8 BOM 方便 Excel 直接開啟不亂碼
                 writer = csv.writer(buf)
-                writer.writerow(["日期", "時間", "喝水量(ml)", "集點數", "雙倍補水", "倍率", "模式", "來源", "備註", "建立時間"])
+                writer.writerow(["日期", "時間", "喝水量(ml)", "集點數", "均分補水", "倍率", "模式", "來源", "備註", "建立時間"])
                 for r in rows:
                     writer.writerow(
                         [
