@@ -952,6 +952,11 @@
       throw new Error(`無法連線至 ntfy 伺服器（${url}），請確認網址是否支援 HTTPS 與 CORS（${err?.message || "網路錯誤"}）`);
     }
     if (!res.ok) {
+      if (res.status === 429) {
+        throw new Error(
+          "ntfy.sh 免費匿名 IP 達每日額度上限（HTTP 429）。請至 https://ntfy.sh/signup 免費註冊並將 Access Token（tk_...）貼入上方「存取權杖 Token」欄位，即可獨享每日 250 則免費額度！"
+        );
+      }
       throw new Error(`ntfy 推播失敗（HTTP ${res.status}）`);
     }
     return { ok: true, status: res.status };
