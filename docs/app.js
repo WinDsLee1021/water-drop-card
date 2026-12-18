@@ -1107,7 +1107,6 @@
                 <span class="seal-main-label">已喝完</span>
                 <span class="seal-time-label">${escapeHtml(lg.time_str)}</span>
               </div>
-              <div class="seal-sub-caption">已集 +${lg.points} 點 · ${escapeHtml(slot.label || "")}</div>
             </div>
           `;
         } else {
