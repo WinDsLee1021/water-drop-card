@@ -618,7 +618,7 @@
 
     renderAll();
     startReminderLoop();
-    maybeAutoSyncDailyNtfy();
+    scheduleNextSingleNtfy({ silent: true });
 
     if (!state.settings.onboarded) {
       openOnboardingModal();
@@ -1761,6 +1761,7 @@
     $("#ntfyServerInput").value = s.ntfy_server || getDefaultNtfyServer();
     $("#ntfyTokenInput").value = s.ntfy_token || "";
     updateNtfyBadge();
+    renderNtfyNextScheduledBanner();
 
     $("#soundEnabledToggle").checked = !!s.sound_enabled;
     $("#setWeightKg").value = s.weight_kg;
@@ -1942,55 +1943,46 @@
     });
   }
 
-  async function syncDailyScheduleToNtfy({ silent = false } = {}) {
-    const cfg = silent
-      ? {
-          enabled: !!state.settings?.ntfy_enabled,
-          server_url: normalizeNtfyServerClient(state.settings?.ntfy_server || getDefaultNtfyServer()),
-          topic: sanitizeNtfyTopicClient(state.settings?.ntfy_topic || ""),
-          token: String(state.settings?.ntfy_token || "").trim(),
-        }
-      : getDraftNtfyConfig();
+  let nextNtfyScheduleInFlight = false;
 
-    if (!cfg.topic) {
-      if (!silent) showToast("請先填寫或隨機產生 ntfy 專屬頻道名稱！", "warn");
-      return;
-    }
-
-    if (!silent) {
-      // 先自動儲存並啟用 ntfy 設定
-      const saved = await api("/api/settings", {
-        method: "PUT",
-        body: {
-          ntfy_enabled: true,
-          ntfy_server: cfg.server_url || getDefaultNtfyServer(),
-          ntfy_topic: cfg.topic,
-          ntfy_token: cfg.token || "",
-        },
-      });
-      state.settings = saved.settings;
-      $("#ntfyEnabledToggle").checked = true;
-      updateNtfyBadge();
-    }
-
+  function renderNtfyNextScheduledBanner() {
     const statusBox = $("#ntfySyncStatus");
-    if (isPublicNtfyStaticMode(cfg.server_url)) {
-      if (!silent) showPublicNtfyStaticGuide("每日排程同步");
-      return;
+    if (!statusBox) return;
+    const s = state.settings;
+    if (!s?.ntfy_enabled || !s?.ntfy_topic) return;
+    try {
+      const raw = localStorage.getItem("wdc_ntfy_next_scheduled_info");
+      if (!raw) return;
+      const info = JSON.parse(raw);
+      if (!info || info.topic !== sanitizeNtfyTopicClient(s.ntfy_topic)) return;
+      const nowSec = Math.floor(Date.now() / 1000);
+      if (info.targetSec && info.targetSec < nowSec - 60) return;
+      statusBox.classList.remove("hidden");
+      statusBox.textContent = `✅ 自動接力已就緒｜已預約下一筆通知：${info.dateStr} ${info.timeStr}（${formatNumber(info.ml)} ml · ${info.label || "定時喝水"}）`;
+    } catch {
+      // ignore
     }
+  }
 
-    const btn = $("#ntfySyncScheduleBtn");
-    const origText = btn ? btn.textContent : "";
-    if (!silent && btn) {
-      btn.disabled = true;
-      btn.textContent = "⏳ 正在同步每日推播...";
-    }
+  async function scheduleNextSingleNtfy({ silent = true, showSuccessToast = false } = {}) {
+    if (nextNtfyScheduleInFlight) return;
+    if (!state.authenticated) return;
+    const s = state.settings || {};
+    const cfg = {
+      enabled: !!s.ntfy_enabled,
+      server_url: normalizeNtfyServerClient(s.ntfy_server || getDefaultNtfyServer()),
+      topic: sanitizeNtfyTopicClient(s.ntfy_topic || ""),
+      token: String(s.ntfy_token || "").trim(),
+    };
+    if (!cfg.enabled || !cfg.topic) return;
+    if (isPublicNtfyStaticMode(cfg.server_url)) return;
 
+    nextNtfyScheduleInFlight = true;
     const nowSec = Math.floor(Date.now() / 1000);
     const maxSec = nowSec + 48 * 3600;
     const scheduledKeys = getNtfyScheduledKeySet();
 
-    const buildCandidatesForOffset = async (dayOffset) => {
+    const findFirstUpcomingForOffset = async (dayOffset) => {
       const dt = new Date();
       dt.setDate(dt.getDate() + dayOffset);
       const y = dt.getFullYear();
@@ -1998,156 +1990,107 @@
       const d = String(dt.getDate()).padStart(2, "0");
       const dateStr = `${y}-${m}-${d}`;
       const dayInfo = dayOffset === 0 ? state.today : await api(`/api/day?date=${encodeURIComponent(dateStr)}`);
-      if (!dayInfo || dayInfo.active_mode === "off") return { dateStr, list: [] };
-      const list = [];
+      if (!dayInfo || dayInfo.active_mode === "off") return null;
       for (const slot of dayInfo.slots || []) {
         if (slot.stamped || slot.is_blocked) continue;
         const [hh, mm] = String(slot.time_str).split(":").map(Number);
         const targetDate = new Date(y, Number(m) - 1, Number(d), hh, mm, 0);
         const targetSec = Math.floor(targetDate.getTime() / 1000);
         if (targetSec < nowSec + 20 || targetSec > maxSec) continue;
-        list.push({ slot, dateStr, targetSec });
+        return { slot, dateStr, targetSec };
       }
-      return { dateStr, list };
+      return null;
     };
 
     try {
-      // 優先同步「今日」剩餘時段；若今日已無剩餘時段（例如已過 22:00），手動點擊時自動順延同步「明日」一整天
-      let targetDay = await buildCandidatesForOffset(0);
-      let isTomorrowFallback = false;
-      if (targetDay.list.length === 0) {
-        if (silent) return;
-        targetDay = await buildCandidatesForOffset(1);
-        isTomorrowFallback = true;
-      }
+      // 只找當下最接近的「下一筆」尚未蓋章且未到點時段（若今日皆已結束，自動接力預約明日第 1 杯）
+      const nextItem = (await findFirstUpcomingForOffset(0)) || (await findFirstUpcomingForOffset(1));
+      if (!nextItem) return;
 
-      let createdCount = 0;
-      let skippedCount = 0;
-      let lastTimeLabel = "";
-      const totalToProcess = targetDay.list.length;
-      let processedIdx = 0;
+      const { slot, dateStr, targetSec } = nextItem;
+      const hasCarried = (slot.carried_ml || 0) > 0;
+      const dedupKey = `${cfg.topic}|${dateStr}|${slot.time_str}|${slot.effective_ml}|${hasCarried ? 1 : 0}`;
 
-      const sleepMs = (ms) => new Promise((r) => setTimeout(r, ms));
+      const infoObj = {
+        topic: cfg.topic,
+        dateStr,
+        timeStr: slot.time_str,
+        ml: slot.effective_ml,
+        label: slot.label || "定時喝水",
+        targetSec,
+      };
 
-      for (const { slot, dateStr, targetSec } of targetDay.list) {
-        processedIdx += 1;
-        const hasCarried = (slot.carried_ml || 0) > 0;
-        const dedupKey = `${cfg.topic}|${dateStr}|${slot.time_str}|${slot.effective_ml}|${hasCarried ? 1 : 0}`;
-        if (scheduledKeys.has(dedupKey)) {
-          skippedCount += 1;
-          continue;
-        }
-
-        if (!silent && btn) {
-          btn.textContent = `⏳ 同步中 (${processedIdx} / ${totalToProcess})...`;
-        }
-
-        const title = hasCarried
-          ? `💧 均分補水提醒！請喝 ${slot.effective_ml} ml（含均分 +${slot.carried_ml} ml）`
-          : `💧 水滴提醒：喝水 ${slot.effective_ml} ml`;
-        const message = hasCarried
-          ? `[${dateStr} ${slot.time_str}] ${slot.label || "定時補水"} — 因先前時段（${(slot.carried_from || []).join("、")}）無法喝水，水量已平均分配至剩餘次數，本次目標共 ${slot.effective_ml} ml！點此回集點卡蓋章。`
-          : `[${dateStr} ${slot.time_str}] ${slot.label || "定時喝水"} — 目標 ${slot.effective_ml} ml，喝完點此回水滴集點卡蓋章集點！`;
-
-        const pushArgs = {
-          title,
-          message,
-          priority: hasCarried ? 4 : 3,
-          tags: ["droplet"],
-          delay: String(targetSec),
-          cfgOverride: cfg,
-        };
-
-        // 遇到瞬發頻率限制（非每日總額上限）自動暫停 1.6 秒重試一次
+      if (scheduledKeys.has(dedupKey)) {
         try {
-          await sendNtfyPush(pushArgs);
-        } catch (firstErr) {
-          if (firstErr?.status === 429 && !firstErr?.isDailyQuota) {
-            await sleepMs(1600);
-            await sendNtfyPush(pushArgs);
-          } else {
-            throw firstErr;
-          }
+          localStorage.setItem("wdc_ntfy_next_scheduled_info", JSON.stringify(infoObj));
+        } catch {
+          // ignore
         }
-
-        scheduledKeys.add(dedupKey);
-        saveNtfyScheduledKeySet(scheduledKeys); // 逐筆即時保存，避免中途限額導致重複預約
-        createdCount += 1;
-        lastTimeLabel = `${dateStr} ${slot.time_str}`;
-
-        // 溫和節流 380ms，避免觸發 ntfy.sh 瞬發頻率限制
-        if (processedIdx < totalToProcess) {
-          await sleepMs(380);
-        }
+        renderNtfyNextScheduledBanner();
+        return;
       }
+
+      const title = hasCarried
+        ? `💧 均分補水提醒！請喝 ${slot.effective_ml} ml（含均分 +${slot.carried_ml} ml）`
+        : `💧 水滴提醒：喝水 ${slot.effective_ml} ml`;
+      const message = hasCarried
+        ? `[${dateStr} ${slot.time_str}] ${slot.label || "定時補水"} — 因先前時段（${(slot.carried_from || []).join("、")}）無法喝水，水量已平均分配至剩餘次數，本次目標共 ${slot.effective_ml} ml！喝完蓋章即自動預約下一杯。`
+        : `[${dateStr} ${slot.time_str}] ${slot.label || "定時喝水"} — 目標 ${slot.effective_ml} ml，喝完打開水滴集點卡蓋章即自動預約下一杯！`;
+
+      const pushArgs = {
+        title,
+        message,
+        priority: hasCarried ? 4 : 3,
+        tags: ["droplet"],
+        delay: String(targetSec),
+        cfgOverride: cfg,
+      };
 
       try {
-        localStorage.setItem("wdc_ntfy_last_daily_sync", targetDay.dateStr);
+        await sendNtfyPush(pushArgs);
+      } catch (firstErr) {
+        if (firstErr?.status === 429 && !firstErr?.isDailyQuota) {
+          await new Promise((r) => setTimeout(r, 1500));
+          await sendNtfyPush(pushArgs);
+        } else {
+          throw firstErr;
+        }
+      }
+
+      scheduledKeys.add(dedupKey);
+      saveNtfyScheduledKeySet(scheduledKeys);
+      try {
+        localStorage.setItem("wdc_ntfy_next_scheduled_info", JSON.stringify(infoObj));
       } catch {
         // ignore
       }
+      renderNtfyNextScheduledBanner();
 
-      const dayWord = isTomorrowFallback ? `明日（${targetDay.dateStr}）` : `今日（${targetDay.dateStr}）`;
-      if (statusBox) {
-        statusBox.classList.remove("hidden");
-        if (createdCount > 0) {
-          statusBox.textContent = `✅ ${isTomorrowFallback ? "今日 22:00 前時段皆已結束，已自動為您預約" : "已成功預約"} ${dayWord} 共 ${createdCount} 筆喝水推播至 ntfy 雲端（最晚至 ${lastTimeLabel}${skippedCount > 0 ? `，另有 ${skippedCount} 筆先前已預約自動略過` : ""}）。每天開啟 App 亦會自動同步當日排程！`;
-        } else if (skippedCount > 0) {
-          statusBox.textContent = `✅ ${dayWord} 的 ${skippedCount} 筆喝水提醒皆已在 ntfy 雲端預約完成，無須重複建立！`;
-        } else {
-          statusBox.textContent = `目前 ${dayWord} 無待預約的新時段（請確認提醒排程是否已設定）。`;
-        }
-      }
-
-      if (silent) {
-        if (createdCount > 0) {
-          showToast(`⏰ 已自動同步今日 ${createdCount} 筆喝水提醒至 ntfy 雲端！`, "success");
-        }
-      } else if (createdCount > 0) {
-        showToast(`⏰ 已同步 ${dayWord} ${createdCount} 筆提醒至 ntfy 雲端！`, "success");
-      } else if (skippedCount > 0) {
-        showToast(`${dayWord} 排程皆已同步完成！`, "info");
-      } else {
-        showToast(`${dayWord} 無新的待預約時段`, "warn");
+      if (showSuccessToast) {
+        showToast(`⏰ 已自動預約下一筆推播：${dateStr} ${slot.time_str}（${formatNumber(slot.effective_ml)} ml）`, "success");
       }
     } catch (err) {
       if (!silent) {
+        const statusBox = $("#ntfySyncStatus");
         if (err?.status === 429 && statusBox) {
           statusBox.classList.remove("hidden");
           statusBox.innerHTML = `
             <div class="ntfy-guide-result">
-              <strong>⚠️ ntfy 免費匿名 IP 額度已滿（HTTP 429）</strong>
-              <p>未填 Token 時會與共用 IP 搶免費額度；只要 30 秒免費註冊 <code>ntfy.sh</code> 並貼上自己的 <code>tk_...</code> 權杖，即可獨享每日 250 則免費額度（零 429）：</p>
+              <strong>⚠️ 自動預約下一筆暫遇 ntfy 共用 IP 額度上限（HTTP 429）</strong>
+              <p>下次開啟 App 或蓋章時會自動重試預約；若想長期穩定接收，可點下方領取免費個人 <code>tk_...</code> 權杖：</p>
               <div class="ntfy-guide-actions">
                 <a class="btn btn-primary btn-sm" href="https://ntfy.sh/signup" target="_blank" rel="noopener noreferrer">🔑 免費註冊 ntfy.sh</a>
-                <a class="btn btn-outline btn-sm" href="https://ntfy.sh/account" target="_blank" rel="noopener noreferrer">📋 前往 Account 領取 tk_...</a>
+                <a class="btn btn-outline btn-sm" href="https://ntfy.sh/account" target="_blank" rel="noopener noreferrer">📋 領取 tk_...</a>
               </div>
-              <p class="ntfy-guide-sub">領取後貼入上方「<strong>存取權杖 Token</strong>」按儲存，再點一次「同步每日排程」即可無縫補齊剩餘時段（已成功預約的不會重複發送）。</p>
             </div>
           `;
-          showToast("匿名 IP 達上限（HTTP 429），請見下方一鍵免費領取 Token 引導", "warn");
         } else {
-          showToast(`預約同步失敗：${err.message}`, "error");
+          showToast(`自動預約下一筆失敗：${err.message}`, "warn");
         }
       }
     } finally {
-      if (!silent && btn) {
-        btn.disabled = false;
-        btn.textContent = origText;
-      }
+      nextNtfyScheduleInFlight = false;
     }
-  }
-
-  function maybeAutoSyncDailyNtfy() {
-    if (!state.authenticated || !state.settings?.ntfy_enabled || !state.settings?.ntfy_topic) return;
-    if (isPublicNtfyStaticMode(state.settings.ntfy_server)) return;
-    const todayDs = getLocalDateStr(0);
-    try {
-      if (localStorage.getItem("wdc_ntfy_last_daily_sync") === todayDs) return;
-    } catch {
-      // ignore
-    }
-    syncDailyScheduleToNtfy({ silent: true }).catch(() => {});
   }
 
   function updateNotifBadge() {
@@ -2603,6 +2546,7 @@
           state.today = res.today;
           renderTopbar();
           renderTodayCard();
+          scheduleNextSingleNtfy({ silent: true });
           showToast(`今日已切換為「${MODE_LABEL[mode]}」模式`, "info");
         } catch (err) {
           showToast(err.message, "error");
@@ -2679,6 +2623,7 @@
             "success"
           );
           handleUnlockPopups(res, 560);
+          scheduleNextSingleNtfy({ silent: true });
         } else if (action === "defer" || action === "undefer") {
           clearArmedStamp();
           const res = await api("/api/day/defer", {
@@ -2687,6 +2632,7 @@
           });
           state.today = res.today;
           renderTodayCard();
+          scheduleNextSingleNtfy({ silent: true });
           showToast(
             action === "defer"
               ? "💧 已標記無法喝水，本次水量已平均分配至剩餘喝水次數！"
@@ -2965,6 +2911,7 @@
         state.today = res.today || (await api(`/api/day?date=${encodeURIComponent(getLocalDateStr(0))}`));
         loadScheduleEditor(state.schedEditMode);
         renderTodayCard();
+        scheduleNextSingleNtfy({ silent: true });
         playWaterDropSound(false);
         showToast("✨ 已套用三大時段並自動平均 22:00 前剩餘喝水時間！", "success");
       } catch (err) {
@@ -3223,7 +3170,10 @@
           },
         });
         state.settings = res.settings;
-        showToast(cfg.enabled ? "已開啟 ntfy 手機推播 📲" : "已關閉 ntfy 手機推播", "info");
+        showToast(cfg.enabled ? "已開啟 ntfy 自動接力推播 📲" : "已關閉 ntfy 手機推播", "info");
+        if (cfg.enabled && cfg.topic) {
+          scheduleNextSingleNtfy({ silent: false, showSuccessToast: true });
+        }
       } catch (err) {
         showToast(err.message, "error");
       }
@@ -3241,7 +3191,7 @@
           method: "PUT",
           body: {
             ntfy_enabled: true,
-            ntfy_server: cfg.server_url || "https://ntfy.sh",
+            ntfy_server: cfg.server_url || getDefaultNtfyServer(),
             ntfy_topic: cfg.topic,
             ntfy_token: cfg.token,
           },
@@ -3250,6 +3200,7 @@
         $("#ntfyEnabledToggle").checked = true;
         updateNtfyBadge();
         showToast(`ntfy 設定已儲存！（頻道：${cfg.topic}）`, "success");
+        scheduleNextSingleNtfy({ silent: false, showSuccessToast: true });
       } catch (err) {
         showToast(err.message, "error");
       }
@@ -3315,8 +3266,6 @@
         showToast(err.message, "error");
       }
     });
-
-    $("#ntfySyncScheduleBtn").addEventListener("click", () => syncDailyScheduleToNtfy({ silent: false }));
 
     // 靜態 GitHub Pages 模式下攔截匯出連結，直接於瀏覽器端產生 .csv / .json 檔案
     $$("[data-export]").forEach((link) => {
