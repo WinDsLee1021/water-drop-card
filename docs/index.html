@@ -8,13 +8,14 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="水滴集點卡" />
-  <link rel="icon" href="./icon.svg" type="image/svg+xml" />
-  <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
-  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/png" sizes="64x64" href="./favicon-64.png?v=28" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png?v=28" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png?v=28" />
+  <link rel="manifest" href="./manifest.json?v=28" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=27" />
+  <link rel="stylesheet" href="./styles.css?v=28" />
 </head>
 <body>
   <!-- 頂部即時喝水提醒橫幅 -->
@@ -45,10 +46,7 @@
     <div class="auth-card" id="authCard">
       <div class="auth-logo">
         <div class="logo-drop">
-          <svg viewBox="0 0 64 64" width="38" height="38" aria-hidden="true">
-            <path d="M32 6 C32 6 12 28 12 41 C12 52 21 59 32 59 C43 59 52 52 52 41 C52 28 32 6 32 6 Z" fill="currentColor"/>
-            <path d="M24 41 L30 47 L41 34" fill="none" stroke="#ffffff" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
-          </svg>
+          <img src="./icon-192.png?v=28" alt="水滴集點卡 LOGO" class="app-logo-img" />
         </div>
         <div>
           <span class="private-pill">🔒 私人提醒 APP</span>
@@ -135,7 +133,9 @@
     <aside class="sidebar" aria-label="主導覽">
       <div class="sidebar-top">
         <div class="brand">
-          <div class="brand-badge">💧</div>
+          <div class="brand-badge">
+            <img src="./icon-192.png?v=28" alt="水滴集點卡 LOGO" class="app-logo-img" />
+          </div>
           <div>
             <div class="brand-name">水滴集點卡</div>
             <div class="brand-owner" id="sidebarOwnerName">我的私人水滴</div>
@@ -171,7 +171,10 @@
       <!-- 極簡頂部列（無冗餘按鈕，主畫面清爽） -->
       <header class="topbar">
         <div class="topbar-left">
-          <div class="mobile-brand">💧 水滴集點卡</div>
+          <div class="mobile-brand">
+            <img src="./favicon-64.png?v=28" alt="" class="mobile-brand-logo" />
+            <span>水滴集點卡</span>
+          </div>
           <div class="topbar-date" id="topbarDateLabel">--</div>
         </div>
         <div class="topbar-right">
@@ -1019,7 +1022,7 @@
     </div>
   </div>
 
-  <script src="./local-backend.js?v=27"></script>
-  <script src="./app.js?v=27"></script>
+  <script src="./local-backend.js?v=28"></script>
+  <script src="./app.js?v=28"></script>
 </body>
 </html>

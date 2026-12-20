@@ -1,15 +1,16 @@
 /* 水滴集點卡 Service Worker v6 — 確保 iOS PWA 自動抓取最新版 HTML 與靜態資源 */
-const CACHE_NAME = "water-drop-card-v27";
+const CACHE_NAME = "water-drop-card-v28";
 const CORE_ASSETS = [
   "./",
   "./index.html",
-  "./styles.css?v=27",
-  "./local-backend.js?v=27",
-  "./app.js?v=27",
-  "./manifest.json",
-  "./icon.svg",
-  "./apple-touch-icon.png",
-  "./icon-512.png"
+  "./styles.css?v=28",
+  "./local-backend.js?v=28",
+  "./app.js?v=28",
+  "./manifest.json?v=28",
+  "./favicon-64.png?v=28",
+  "./apple-touch-icon.png?v=28",
+  "./icon-192.png?v=28",
+  "./icon-512.png?v=28"
 ];
 
 self.addEventListener("install", (event) => {
