@@ -545,6 +545,90 @@
     state.bannerSlotId = null;
   }
 
+  // ==================== 進入 APP 水滴漣漪開機動畫控制 ====================
+  const splashBootStart = performance.now();
+  let splashDismissed = false;
+  let splashDismissTimer = null;
+
+  function prefersReducedMotion() {
+    return Boolean(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  }
+
+  function triggerAuthEntrance() {
+    const card = $("#authCard");
+    if (!card) return;
+    card.classList.remove("auth-card-exit", "auth-card-enter");
+    void card.offsetWidth;
+    card.classList.add("auth-card-enter");
+  }
+
+  function playUnlockWaterRipple() {
+    if (prefersReducedMotion()) return;
+    const ripple = document.createElement("div");
+    ripple.className = "unlock-water-ripple";
+    document.body.appendChild(ripple);
+    setTimeout(() => ripple.remove(), 740);
+  }
+
+  function triggerAppEntrance({ withUnlockRipple = false } = {}) {
+    const shell = $("#appShell");
+    if (!shell) return;
+    shell.classList.remove("app-entering");
+    void shell.offsetWidth;
+    shell.classList.add("app-entering");
+    if (withUnlockRipple) playUnlockWaterRipple();
+    setTimeout(() => shell.classList.remove("app-entering"), 900);
+  }
+
+  function dismissLaunchSplash({ immediate = false, onReveal = null } = {}) {
+    const splash = $("#appSplash");
+    if (!splash || splashDismissed) {
+      if (typeof onReveal === "function") onReveal();
+      return;
+    }
+
+    const minDuration = prefersReducedMotion() ? 180 : 1220;
+    const elapsed = performance.now() - splashBootStart;
+    const waitMs = immediate ? 0 : Math.max(0, minDuration - elapsed);
+
+    const runFadeOut = () => {
+      if (splashDismissed) return;
+      splashDismissed = true;
+      if (splashDismissTimer) {
+        clearTimeout(splashDismissTimer);
+        splashDismissTimer = null;
+      }
+      if (typeof onReveal === "function") onReveal();
+      splash.classList.add("splash-leaving");
+      setTimeout(() => {
+        splash.classList.add("splash-done");
+      }, prefersReducedMotion() ? 160 : 460);
+    };
+
+    if (waitMs > 0) {
+      if (splashDismissTimer) clearTimeout(splashDismissTimer);
+      splashDismissTimer = setTimeout(runFadeOut, waitMs);
+    } else {
+      runFadeOut();
+    }
+  }
+
+  function animateAuthExit() {
+    return new Promise((resolve) => {
+      const card = $("#authCard");
+      if (!card || prefersReducedMotion()) {
+        resolve();
+        return;
+      }
+      card.classList.remove("auth-card-enter");
+      card.classList.add("auth-card-exit");
+      setTimeout(() => {
+        card.classList.remove("auth-card-exit");
+        resolve();
+      }, 230);
+    });
+  }
+
   // ==================== 驗證與初始化流程 ====================
   async function checkAuthAndBoot() {
     try {
@@ -555,11 +639,14 @@
       state.gender = status.gender || status.settings?.gender || "";
 
       if (!status.authenticated) {
-        showAuthView(status.has_password);
+        showAuthView(status.has_password, { deferEntrance: true });
+        dismissLaunchSplash({ onReveal: () => triggerAuthEntrance() });
       } else {
-        await loadBootstrapAndShowApp();
+        await loadBootstrapAndShowApp({ deferEntrance: true });
+        dismissLaunchSplash({ onReveal: () => triggerAppEntrance() });
       }
     } catch (err) {
+      dismissLaunchSplash({ immediate: true });
       showToast(`無法連線至伺服器：${err.message}`, "error");
     }
   }
@@ -575,11 +662,12 @@
     });
   }
 
-  function showAuthView(hasPassword) {
+  function showAuthView(hasPassword, { deferEntrance = false } = {}) {
     stopReminderLoop();
     $("#appShell").classList.add("hidden");
     $("#onboardingModal").classList.add("hidden");
     $("#authView").classList.remove("hidden");
+    if (!deferEntrance) triggerAuthEntrance();
 
     const isCoarsePointer = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
     if (hasPassword) {
@@ -590,7 +678,7 @@
       $("#loginPassword").value = "";
       $("#loginError").classList.add("hidden");
       setAuthGenderSelection("login", state.gender || state.settings?.gender || "");
-      if (!isCoarsePointer) setTimeout(() => $("#loginPassword").focus(), 60);
+      if (!isCoarsePointer) setTimeout(() => $("#loginPassword").focus(), deferEntrance ? 1350 : 60);
     } else {
       $("#authHeading").textContent = "水滴集點卡";
       $("#authSubtitle").textContent = "首次啟用！請先建立您的私人密碼，保護專屬喝水與集點紀錄";
@@ -598,11 +686,11 @@
       $("#setupPasswordForm").classList.remove("hidden");
       $("#setupError").classList.add("hidden");
       setAuthGenderSelection("setup", state.gender || "");
-      if (!isCoarsePointer) setTimeout(() => $("#setupPassword").focus(), 60);
+      if (!isCoarsePointer) setTimeout(() => $("#setupPassword").focus(), deferEntrance ? 1350 : 60);
     }
   }
 
-  async function loadBootstrapAndShowApp() {
+  async function loadBootstrapAndShowApp({ deferEntrance = false, withUnlockRipple = false } = {}) {
     const data = await api(`/api/bootstrap?date=${encodeURIComponent(getLocalDateStr(0))}`);
     state.authenticated = true;
     state.settings = data.settings;
@@ -617,6 +705,7 @@
     $("#appShell").classList.remove("hidden");
 
     renderAll();
+    if (!deferEntrance) triggerAppEntrance({ withUnlockRipple });
     startReminderLoop();
     scheduleNextSingleNtfy({ silent: true });
 
@@ -2443,7 +2532,8 @@
         });
         state.gender = gender;
         showToast("私人密碼建立成功！歡迎使用水滴集點卡", "success");
-        await loadBootstrapAndShowApp();
+        await animateAuthExit();
+        await loadBootstrapAndShowApp({ withUnlockRipple: true });
       } catch (err) {
         errBox.textContent = err.message;
         errBox.classList.remove("hidden");
@@ -2462,7 +2552,8 @@
         await api("/api/auth/login", { method: "POST", body: { password, gender, remember } });
         if (gender) state.gender = gender;
         showToast("解鎖成功，歡迎回來！", "success");
-        await loadBootstrapAndShowApp();
+        await animateAuthExit();
+        await loadBootstrapAndShowApp({ withUnlockRipple: true });
       } catch (err) {
         errBox.textContent = err.message;
         errBox.classList.remove("hidden");
@@ -3363,6 +3454,22 @@
 
   // ==================== 啟動 ====================
   document.addEventListener("DOMContentLoaded", () => {
+    const splash = $("#appSplash");
+    if (splash) {
+      splash.addEventListener("click", () => {
+        dismissLaunchSplash({
+          immediate: true,
+          onReveal: () => {
+            if (state.authenticated) triggerAppEntrance();
+            else triggerAuthEntrance();
+          },
+        });
+      });
+      // 保險計時器：最長 2.6 秒必定收起開機動畫，絕不卡畫面
+      setTimeout(() => {
+        if (!splashDismissed) dismissLaunchSplash({ immediate: true });
+      }, 2600);
+    }
     bindEvents();
     registerServiceWorker().then(() => renderIosDiagnostics());
     checkAuthAndBoot();

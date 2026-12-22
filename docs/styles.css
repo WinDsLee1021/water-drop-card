@@ -4631,3 +4631,399 @@ input:focus, select:focus {
     display: inline-flex !important;
   }
 }
+
+/* ==================== v30 進入 APP 水滴漣漪開機動畫 & 介面進場轉場 ==================== */
+.app-splash {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: linear-gradient(162deg, #f4fbff 0%, #e0f2fe 46%, #c5e8fd 100%);
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: pointer;
+  opacity: 1;
+  transform: scale(1);
+  transition: opacity 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+              transform 0.48s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: opacity, transform;
+}
+
+.app-splash.splash-leaving {
+  opacity: 0;
+  transform: scale(1.045);
+  pointer-events: none;
+}
+
+.app-splash.splash-done {
+  display: none !important;
+}
+
+.splash-ambient-glow {
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+  filter: blur(52px);
+}
+
+.splash-glow-1 {
+  width: 320px;
+  height: 320px;
+  top: -80px;
+  left: -60px;
+  background: radial-gradient(circle, rgba(56, 189, 248, 0.34), rgba(56, 189, 248, 0) 70%);
+  animation: splashGlowFloat 3.2s ease-in-out infinite alternate;
+}
+
+.splash-glow-2 {
+  width: 340px;
+  height: 340px;
+  bottom: -60px;
+  right: -70px;
+  background: radial-gradient(circle, rgba(2, 132, 199, 0.24), rgba(2, 132, 199, 0) 70%);
+  animation: splashGlowFloat 3.6s ease-in-out 0.3s infinite alternate-reverse;
+}
+
+.splash-bubbles {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.splash-bubble {
+  position: absolute;
+  bottom: -24px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 32% 30%, rgba(255, 255, 255, 0.92), rgba(56, 189, 248, 0.24));
+  border: 1px solid rgba(255, 255, 255, 0.72);
+  opacity: 0;
+  animation: splashBubbleRise 1.7s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.splash-bubble.b1 { width: 14px; height: 14px; left: 18%; animation-delay: 0.10s; }
+.splash-bubble.b2 { width: 10px; height: 10px; left: 32%; animation-delay: 0.26s; }
+.splash-bubble.b3 { width: 18px; height: 18px; left: 68%; animation-delay: 0.16s; }
+.splash-bubble.b4 { width: 11px; height: 11px; left: 82%; animation-delay: 0.32s; }
+.splash-bubble.b5 { width: 8px;  height: 8px;  left: 52%; animation-delay: 0.42s; }
+
+.splash-center {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-bottom: 38px;
+}
+
+.splash-emblem-stage {
+  position: relative;
+  width: 120px;
+  height: 120px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 20px;
+}
+
+/* 序幕開場：一顆晶透水滴自上方輕落，化作 LOGO 並激起漣漪 */
+.splash-falling-drop {
+  position: absolute;
+  width: 22px;
+  height: 28px;
+  background: linear-gradient(160deg, #38bdf8 0%, #0284c7 100%);
+  border-radius: 50% 50% 50% 50% / 62% 62% 38% 38%;
+  box-shadow: 0 6px 14px rgba(2, 132, 199, 0.35);
+  opacity: 0;
+  animation: splashDropFall 0.34s cubic-bezier(0.55, 0.06, 0.68, 0.19) forwards;
+  pointer-events: none;
+}
+
+.splash-ripple {
+  position: absolute;
+  width: 92px;
+  height: 92px;
+  border-radius: 32px;
+  border: 2.5px solid rgba(14, 165, 233, 0.48);
+  opacity: 0;
+  transform: scale(0.72);
+  pointer-events: none;
+}
+
+.splash-ripple.r1 {
+  animation: splashRippleOut 0.92s cubic-bezier(0.16, 1, 0.3, 1) 0.24s forwards;
+}
+
+.splash-ripple.r2 {
+  border-width: 1.8px;
+  border-color: rgba(56, 189, 248, 0.42);
+  animation: splashRippleOut 1.02s cubic-bezier(0.16, 1, 0.3, 1) 0.38s forwards;
+}
+
+.splash-logo-wrap {
+  position: relative;
+  width: 92px;
+  height: 92px;
+  border-radius: 24px;
+  overflow: hidden;
+  background: #0ea5e9;
+  box-shadow: 0 18px 38px rgba(2, 132, 199, 0.30),
+              0 4px 12px rgba(14, 165, 233, 0.22),
+              0 0 0 3px rgba(255, 255, 255, 0.85);
+  opacity: 0;
+  transform: scale(0.58) translateY(10px);
+  animation: splashLogoSpring 0.66s cubic-bezier(0.34, 1.48, 0.64, 1) 0.20s forwards;
+}
+
+.splash-logo-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.splash-logo-sheen {
+  position: absolute;
+  inset: -20%;
+  background: linear-gradient(115deg, transparent 34%, rgba(255, 255, 255, 0.52) 49%, transparent 64%);
+  transform: translateX(-130%) rotate(8deg);
+  animation: splashLogoSheen 0.85s ease-out 0.52s forwards;
+  pointer-events: none;
+}
+
+.splash-brand-title {
+  font-size: 24px;
+  font-weight: 900;
+  color: #0c4a6e;
+  letter-spacing: 0.14em;
+  opacity: 0;
+  transform: translateY(12px);
+  animation: splashTextReveal 0.52s cubic-bezier(0.22, 1, 0.36, 1) 0.38s forwards;
+}
+
+.splash-brand-tagline {
+  margin-top: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #0369a1;
+  letter-spacing: 0.16em;
+  opacity: 0;
+  transform: translateY(10px);
+  animation: splashTextReveal 0.52s cubic-bezier(0.22, 1, 0.36, 1) 0.50s forwards;
+}
+
+.splash-progress-track {
+  margin-top: 22px;
+  width: 136px;
+  height: 4.5px;
+  border-radius: 999px;
+  background: rgba(2, 132, 199, 0.16);
+  overflow: hidden;
+  opacity: 0;
+  animation: splashFadeIn 0.32s ease 0.48s forwards;
+}
+
+.splash-progress-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #38bdf8 0%, #0ea5e9 55%, #0284c7 100%);
+  animation: splashProgressRun 0.85s cubic-bezier(0.4, 0, 0.2, 1) 0.42s forwards;
+}
+
+/* 底部柔光水波浪 */
+.splash-waves {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 145px;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.splash-wave {
+  position: absolute;
+  bottom: -6px;
+  left: -8%;
+  width: 116%;
+  height: 135px;
+  transform: translateY(42px);
+  opacity: 0;
+}
+
+.splash-wave-back {
+  fill: rgba(56, 189, 248, 0.22);
+  animation: splashWaveRise 0.85s cubic-bezier(0.22, 1, 0.36, 1) 0.12s forwards,
+             splashWaveSway 3.8s ease-in-out 0.85s infinite alternate;
+}
+
+.splash-wave-front {
+  fill: rgba(14, 165, 233, 0.18);
+  height: 112px;
+  animation: splashWaveRise 0.9s cubic-bezier(0.22, 1, 0.36, 1) 0.22s forwards,
+             splashWaveSway 3.2s ease-in-out 0.9s infinite alternate-reverse;
+}
+
+/* 登入卡片進場 & 解鎖退場轉場 */
+.auth-card.auth-card-enter {
+  animation: appCardFloatIn 0.56s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.auth-card.auth-card-exit {
+  animation: authCardUnlockOut 0.24s cubic-bezier(0.4, 0, 1, 1) forwards;
+  pointer-events: none;
+}
+
+/* 主畫面階梯式水波浮現進場 */
+#appShell.app-entering .topbar {
+  animation: appSlideDownIn 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+#appShell.app-entering .hero-card {
+  animation: appCardFloatIn 0.52s cubic-bezier(0.22, 1, 0.36, 1) 0.06s both;
+}
+
+#appShell.app-entering .quick-stamp-dock {
+  animation: appCardFloatIn 0.54s cubic-bezier(0.22, 1, 0.36, 1) 0.13s both;
+}
+
+#appShell.app-entering .cute-stamp-booklet {
+  animation: appCardFloatIn 0.58s cubic-bezier(0.22, 1, 0.36, 1) 0.20s both;
+}
+
+#appShell.app-entering .bottom-nav {
+  animation: appBottomNavRise 0.46s cubic-bezier(0.22, 1, 0.36, 1) 0.14s both;
+}
+
+/* 解鎖瞬間的極簡清透水波擴散光環 */
+.unlock-water-ripple {
+  position: fixed;
+  left: 50%;
+  top: 46%;
+  width: 110px;
+  height: 110px;
+  margin-left: -55px;
+  margin-top: -55px;
+  border-radius: 50%;
+  border: 2.5px solid rgba(14, 165, 233, 0.36);
+  background: radial-gradient(circle, rgba(56, 189, 248, 0.16), rgba(56, 189, 248, 0) 70%);
+  pointer-events: none;
+  z-index: 9500;
+  animation: unlockWaterExpand 0.68s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes splashDropFall {
+  0%   { opacity: 0; transform: translateY(-96px) scale(0.75, 1.25); }
+  35%  { opacity: 1; }
+  85%  { opacity: 1; transform: translateY(4px) scale(1.12, 0.85); }
+  100% { opacity: 0; transform: translateY(8px) scale(1.3, 0.55); }
+}
+
+@keyframes splashLogoSpring {
+  0%   { opacity: 0; transform: scale(0.56) translateY(12px); }
+  62%  { opacity: 1; transform: scale(1.06) translateY(-2px); }
+  100% { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+@keyframes splashRippleOut {
+  0%   { opacity: 0.82; transform: scale(0.78); }
+  100% { opacity: 0;    transform: scale(2.05); }
+}
+
+@keyframes splashLogoSheen {
+  0%   { transform: translateX(-130%) rotate(8deg); }
+  100% { transform: translateX(145%) rotate(8deg); }
+}
+
+@keyframes splashTextReveal {
+  0%   { opacity: 0; transform: translateY(12px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes splashFadeIn {
+  0%   { opacity: 0; }
+  100% { opacity: 1; }
+}
+
+@keyframes splashProgressRun {
+  0%   { width: 0%; }
+  45%  { width: 66%; }
+  100% { width: 100%; }
+}
+
+@keyframes splashWaveRise {
+  0%   { opacity: 0; transform: translateY(42px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes splashWaveSway {
+  0%   { transform: translateX(-2.2%) translateY(0); }
+  100% { transform: translateX(2.2%) translateY(4px); }
+}
+
+@keyframes splashBubbleRise {
+  0%   { opacity: 0; transform: translateY(0) scale(0.7); }
+  25%  { opacity: 0.78; }
+  80%  { opacity: 0.45; }
+  100% { opacity: 0; transform: translateY(-260px) scale(1.1); }
+}
+
+@keyframes splashGlowFloat {
+  0%   { transform: translate(0, 0) scale(1); }
+  100% { transform: translate(14px, 12px) scale(1.06); }
+}
+
+@keyframes appCardFloatIn {
+  0%   { opacity: 0; transform: translateY(18px) scale(0.982); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes authCardUnlockOut {
+  0%   { opacity: 1; transform: translateY(0) scale(1); }
+  100% { opacity: 0; transform: translateY(-12px) scale(0.975); }
+}
+
+@keyframes appSlideDownIn {
+  0%   { opacity: 0; transform: translateY(-10px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes appBottomNavRise {
+  0%   { opacity: 0; transform: translateY(16px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes unlockWaterExpand {
+  0%   { opacity: 0.9; transform: scale(0.5); }
+  100% { opacity: 0;   transform: scale(5.2); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-splash,
+  .splash-falling-drop,
+  .splash-ripple,
+  .splash-logo-wrap,
+  .splash-logo-sheen,
+  .splash-brand-title,
+  .splash-brand-tagline,
+  .splash-progress-fill,
+  .splash-wave,
+  .splash-bubble,
+  .splash-ambient-glow,
+  .auth-card.auth-card-enter,
+  .auth-card.auth-card-exit,
+  #appShell.app-entering .topbar,
+  #appShell.app-entering .hero-card,
+  #appShell.app-entering .quick-stamp-dock,
+  #appShell.app-entering .cute-stamp-booklet,
+  #appShell.app-entering .bottom-nav,
+  .unlock-water-ripple {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.15s !important;
+  }
+}

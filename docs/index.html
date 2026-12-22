@@ -8,16 +8,59 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="水滴集點卡" />
-  <link rel="icon" type="image/png" sizes="64x64" href="./favicon-64.png?v=29" />
-  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png?v=29" />
-  <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png?v=29" />
-  <link rel="manifest" href="./manifest.json?v=29" />
+  <link rel="icon" type="image/png" sizes="64x64" href="./favicon-64.png?v=30" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png?v=30" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png?v=30" />
+  <link rel="manifest" href="./manifest.json?v=30" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=29" />
+  <link rel="stylesheet" href="./styles.css?v=30" />
 </head>
 <body>
+  <!-- ==================== 0. 進入 APP 水滴漣漪開機動畫 ==================== -->
+  <div id="appSplash" class="app-splash" role="presentation" aria-hidden="true">
+    <div class="splash-ambient-glow splash-glow-1"></div>
+    <div class="splash-ambient-glow splash-glow-2"></div>
+
+    <!-- 晶透上升微氣泡 -->
+    <div class="splash-bubbles" aria-hidden="true">
+      <span class="splash-bubble b1"></span>
+      <span class="splash-bubble b2"></span>
+      <span class="splash-bubble b3"></span>
+      <span class="splash-bubble b4"></span>
+      <span class="splash-bubble b5"></span>
+    </div>
+
+    <!-- 中央水滴落下 + 雙圈水波漣漪 + 品牌 LOGO -->
+    <div class="splash-center">
+      <div class="splash-emblem-stage">
+        <span class="splash-falling-drop"></span>
+        <span class="splash-ripple r1"></span>
+        <span class="splash-ripple r2"></span>
+        <div class="splash-logo-wrap">
+          <img src="./icon-192.png?v=30" alt="水滴集點卡" class="splash-logo-img" />
+          <span class="splash-logo-sheen"></span>
+        </div>
+      </div>
+      <div class="splash-brand-title">水滴集點卡</div>
+      <div class="splash-brand-tagline">每日補水 · 輕盈集點</div>
+      <div class="splash-progress-track">
+        <div class="splash-progress-fill"></div>
+      </div>
+    </div>
+
+    <!-- 底部雙層柔和水波 -->
+    <div class="splash-waves" aria-hidden="true">
+      <svg class="splash-wave splash-wave-back" viewBox="0 0 1440 220" preserveAspectRatio="none">
+        <path d="M0,120 C240,185 480,45 720,110 C960,175 1200,55 1440,115 L1440,220 L0,220 Z" />
+      </svg>
+      <svg class="splash-wave splash-wave-front" viewBox="0 0 1440 220" preserveAspectRatio="none">
+        <path d="M0,145 C260,80 520,195 780,130 C1040,65 1260,175 1440,125 L1440,220 L0,220 Z" />
+      </svg>
+    </div>
+  </div>
+
   <!-- 頂部即時喝水提醒橫幅 -->
   <div id="reminderBanner" class="reminder-banner hidden" role="alert">
     <div class="reminder-banner-inner">
@@ -46,7 +89,7 @@
     <div class="auth-card" id="authCard">
       <div class="auth-logo">
         <div class="logo-drop">
-          <img src="./icon-192.png?v=29" alt="水滴集點卡 LOGO" class="app-logo-img" />
+          <img src="./icon-192.png?v=30" alt="水滴集點卡 LOGO" class="app-logo-img" />
         </div>
         <div>
           <span class="private-pill">🔒 私人提醒 APP</span>
@@ -134,7 +177,7 @@
       <div class="sidebar-top">
         <div class="brand">
           <div class="brand-badge">
-            <img src="./icon-192.png?v=29" alt="水滴集點卡 LOGO" class="app-logo-img" />
+            <img src="./icon-192.png?v=30" alt="水滴集點卡 LOGO" class="app-logo-img" />
           </div>
           <div>
             <div class="brand-name">水滴集點卡</div>
@@ -172,7 +215,7 @@
       <header class="topbar">
         <div class="topbar-left">
           <div class="mobile-brand">
-            <img src="./favicon-64.png?v=29" alt="" class="mobile-brand-logo" />
+            <img src="./favicon-64.png?v=30" alt="" class="mobile-brand-logo" />
             <span>水滴集點卡</span>
           </div>
           <div class="topbar-date" id="topbarDateLabel">--</div>
@@ -1022,7 +1065,7 @@
     </div>
   </div>
 
-  <script src="./local-backend.js?v=29"></script>
-  <script src="./app.js?v=29"></script>
+  <script src="./local-backend.js?v=30"></script>
+  <script src="./app.js?v=30"></script>
 </body>
 </html>
